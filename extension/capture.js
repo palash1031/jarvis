@@ -11,7 +11,7 @@
   const screen = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const found = [];
 
-  visit(document.body, screen);
+  visit(document.body, screen, screen);
 
   // Biggest first, so small pieces end up stacked on top of large ones.
   const boxes = found
@@ -33,29 +33,17 @@
     pinned: box.pinned, // stays in place while the page scrolls, like a menu bar
   }));
 
-  // Leave pictures of the canvases for copy.js, which runs in this same page a moment later.
-  globalThis.jarvisCanvases = new Map();
-  photographCanvases(globalThis.jarvisCanvases);
-
-  return {
-    title: document.title,
-    url: location.href,
-    width: innerWidth,
-    height: innerHeight,
-    scrollX: Math.round(scrollX),
-    scrollY: Math.round(scrollY),
-    fullHeight: document.scrollingElement.scrollHeight,
-    components,
-  };
+  return { width: innerWidth, height: innerHeight, components };
 
   // Look at one element, then at everything inside it.
   // `visibleArea` shrinks when a parent hides whatever overflows it.
+  // `floatingArea` is the same thing for "absolute" elements, which ignore some parents.
   // `parentPinned` is true inside something that stays put when you scroll.
-  function visit(element, visibleArea, parentPinned = false) {
+  function visit(element, visibleArea, floatingArea, parentPinned = false) {
     const style = getComputedStyle(element);
     if (style.display === "none" || style.opacity === "0") return;
 
-    const limits = style.position === "fixed" ? screen : visibleArea;
+    const limits = { fixed: screen, absolute: floatingArea }[style.position] ?? visibleArea;
     const pinned = parentPinned || isPinned(element, style);
     const box = { ...overlap(element.getBoundingClientRect(), limits), pinned };
 
@@ -69,10 +57,13 @@
       if (isComponent && !isContainer) return; // a button is one piece, so skip the text inside it
     }
 
-    const hidesOverflow = style.overflowX !== "visible" && style.display !== "contents";
+    // The body never hides anything itself: its overflow setting applies to the whole screen.
+    const hidesOverflow = style.overflowX !== "visible" && style.display !== "contents" && element !== document.body;
     const childArea = hidesOverflow ? overlap(element.getBoundingClientRect(), limits) : limits;
+    const holdsFloating = style.position !== "static" || style.transform !== "none";
+    const childFloatingArea = holdsFloating ? childArea : floatingArea;
     for (const child of [...(element.shadowRoot?.children ?? []), ...element.children]) {
-      visit(child, childArea, pinned);
+      visit(child, childArea, childFloatingArea, pinned);
     }
   }
 
@@ -116,49 +107,18 @@
   }
 
   function area(box) {
-    return (box.right - box.left) * (box.bottom - box.top);
+    return Math.max(0, box.right - box.left) * Math.max(0, box.bottom - box.top);
   }
 
   function shareOfScreen(box) {
     return area(box) / area(screen);
   }
 
-  // A 3D canvas goes blank right after each frame is shown, so its picture has to be
-  // taken in the same instant it draws. That only works while the page is on screen.
-  async function photographCanvases(pictures) {
-    const waiting = new Set([...document.querySelectorAll("canvas")].filter((canvas) =>
-      canvas.width > 0 && bigEnough(overlap(canvas.getBoundingClientRect(), screen))));
-
-    for (let attempt = 0; attempt < 3 && waiting.size > 0; attempt++) {
-      await new Promise(requestAnimationFrame);
-      for (const canvas of waiting) {
-        const photo = document.createElement("canvas");
-        photo.width = canvas.width;
-        photo.height = canvas.height;
-        try {
-          photo.getContext("2d").drawImage(canvas, 0, 0);
-          if (isBlank(photo)) continue;
-          pictures.set(canvas, photo.toDataURL("image/webp", 0.9));
-        } catch {
-          // The browser won't let us read this one, so leave it empty.
-        }
-        waiting.delete(canvas);
-      }
-    }
-  }
-
-  function isBlank(canvas) {
-    const tiny = new OffscreenCanvas(16, 16).getContext("2d"); // shrink it, so there's little to check
-    tiny.drawImage(canvas, 0, 0, 16, 16);
-    return tiny.getImageData(0, 0, 16, 16).data.every((value) => value === 0);
-  }
-
-  // The tightest box around this one, judged by where its center is.
+  // The tightest box that this one sits inside. Most of it has to be inside, because
+  // things that only partly overlap (like a panel over a map) are separate components.
   function smallestContainer(box, all) {
-    const x = (box.left + box.right) / 2;
-    const y = (box.top + box.bottom) / 2;
     return all
-      .filter((other) => other.pinned === box.pinned && area(other) > area(box) && x > other.left && x < other.right && y > other.top && y < other.bottom)
+      .filter((other) => other.pinned === box.pinned && area(other) > area(box) && area(overlap(box, other)) > area(box) * 0.75)
       .sort((a, b) => area(a) - area(b))[0];
   }
 })();

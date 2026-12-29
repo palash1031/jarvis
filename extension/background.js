@@ -1,39 +1,38 @@
-// The brain: when the icon is clicked, grab the page and open the studio.
+// The brain: when the icon is clicked, turn the page you're on into the studio.
 chrome.action.onClicked.addListener(pullWebsite);
 
-async function pullWebsite(tab) {
-  const id = crypto.randomUUID(); // a name for this pull, so its parts can find each other
+const busyTabs = new Set(); // tabs where the show is playing right now
 
-  // Fast part: a picture and a map, so the studio can open right away.
+async function pullWebsite(tab) {
+  if (busyTabs.has(tab.id)) return; // you clicked again before the show finished
+  busyTabs.add(tab.id);
   try {
+    const wasOpen = await runInPage(tab, { files: ["studio.js"] });
+
     // Do both at once, so the picture and the map show the same moment.
     const [screenshot, page] = await Promise.all([
       chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 95 }),
-      runInPage(tab, "capture.js"),
+      runInPage(tab, { files: ["capture.js"] }),
     ]);
-    await chrome.storage.session.remove("copy"); // make room by clearing the last pull
-    await chrome.storage.session.set({ capture: { id, screenshot, page } });
-    await chrome.tabs.create({ url: "studio.html", index: tab.index + 1 });
+    await runInPage(tab, {
+      func: (screenshot, page) => globalThis.jarvis.play(screenshot, page),
+      args: [screenshot, page],
+    });
+    await chrome.action.setBadgeText({ tabId: tab.id, text: "ON" });
+
+    // This tab is the studio now, so keep an untouched original next door.
+    if (!wasOpen) await chrome.tabs.create({ url: tab.url, index: tab.index + 1, active: false });
   } catch (error) {
     console.error("Jarvis couldn't pull this page:", error);
     chrome.action.setBadgeText({ tabId: tab.id, text: "!" });
     chrome.action.setTitle({ tabId: tab.id, title: "Jarvis can't pull this page" });
-    return;
-  }
-
-  // Slower part: the real copy, made while the pieces are settling.
-  try {
-    const copy = await runInPage(tab, "copy.js");
-    await chrome.storage.session.set({ copy: { id, ...copy } });
-  } catch (error) {
-    console.error("Jarvis couldn't copy this page:", error);
-    await chrome.storage.session.set({ copy: { id, failed: true } });
+  } finally {
+    busyTabs.delete(tab.id);
   }
 }
 
-// Run one of our files inside the website and bring back what it returns.
-async function runInPage(tab, file) {
-  const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: [file] });
-  if (!result) throw new Error(`${file} returned nothing`);
+// Run some of our code inside the website and bring back what it returns.
+async function runInPage(tab, code) {
+  const [{ result }] = await chrome.scripting.executeScript({ target: { tabId: tab.id }, ...code });
   return result;
 }

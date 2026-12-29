@@ -1,279 +1,189 @@
-// The show: rebuild the page from its pieces, letting each one settle into place.
-
-// Play with these numbers, then refresh the studio tab to replay.
-const FEEL = {
-  settleTime: 620, // how long one piece takes to land (milliseconds)
-  spread: 750, // time between the first and last piece starting
-  headStart: 220, // how long sections get before the small pieces follow
-  startScale: 1.22, // how close to you pieces start (1 = no change)
-  startLift: 46, // how far above their spot they start (pixels)
-  easing: "cubic-bezier(0.2, 1.25, 0.35, 1)", // above 1 = a small bounce as it lands
-};
-
-const stage = document.querySelector("#stage");
-const copyFrame = document.querySelector("#copy");
-const show = document.querySelector("#show");
-const movingLayer = document.querySelector("#moving");
-const pinnedLayer = document.querySelector("#pinned");
-const note = document.querySelector("#note");
-const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-const { capture } = await chrome.storage.session.get("capture");
-if (capture) await openWebsite(capture);
-
-// The whole story, in order.
-async function openWebsite({ id, screenshot, page }) {
-  await setUpStage(screenshot, page);
-  const scrolling = scrollDuringShow(page);
-
-  let copyIsReady = false;
-  const loadingCopy = loadCopy(id, page).then((worked) => {
-    copyIsReady = worked;
-    if (worked) scrolling.includeCopy();
-    return worked;
-  });
-
-  if (!reduceMotion) await settle(page);
-  if (!copyIsReady) await fade(".backdrop", 0, 1); // the copy is late, so show the picture for now
-
-  if (await loadingCopy) {
-    await finishLoading();
-    await fade("#show", 1, 0);
-    show.remove();
-    await scrolling.handOver();
-    keepFittingWindow(page);
-  } else {
-    scrolling.cancel();
-    showNote("This is only a picture. Jarvis couldn't copy this page.");
-  }
-}
-
-async function setUpStage(screenshot, page) {
-  document.title = `${page.title} · Jarvis`;
-
-  // Turn the screenshot into a short link that every piece can share.
-  const blob = await (await fetch(screenshot)).blob();
-  const link = URL.createObjectURL(blob);
-  const image = new Image();
-  image.src = link;
-  await image.decode(); // wait until it's ready, so nothing flashes
-
-  stage.style.setProperty("--shot", `url(${link})`);
-  stage.style.width = `${page.width}px`;
-  stage.style.height = `${page.height}px`;
-  stage.style.transform = `scale(${innerWidth / page.width})`;
-
-  // Give the pinned layer only its own areas, and cut those areas out of the moving layer.
-  const pinnedAreas = page.components.filter((component) => component.pinned && component.parent === -1).map(outlineOf).join(" ");
-  movingLayer.style.clipPath = `path(evenodd, "M-9999 -9999H19999V19999H-9999Z ${pinnedAreas}")`;
-  for (const background of pinnedLayer.children) background.style.clipPath = `path("${pinnedAreas || "M0 0"}")`;
-}
-
-// ---------- Scrolling while the pieces settle ----------
-
-// The studio reads the scroll itself and moves two things by the same amount:
-// the layer of settling pieces, and the real copy underneath it.
-function scrollDuringShow(page) {
-  const highest = -page.scrollY;
-  const lowest = Math.max(highest, page.fullHeight - page.height - page.scrollY);
-  let wanted = 0; // how far you've scrolled since the studio opened
-  let lastScroll = -Infinity;
-  let copyIsIn = false;
-
-  function onWheel(event) {
-    if (event.ctrlKey) return; // pinching to zoom also arrives as a "wheel" event
-    const unit = [1, 16, page.height][event.deltaMode]; // some mice count in lines or pages
-    wanted = Math.min(lowest, Math.max(highest, wanted + (event.deltaY * unit * page.width) / innerWidth));
-    lastScroll = performance.now();
-    move();
-  }
-
-  function move() {
-    let moved = Math.round(wanted);
-    if (copyIsIn) {
-      const copy = copyFrame.contentWindow;
-      copy.scrollTo({ left: page.scrollX, top: page.scrollY + moved, behavior: "instant" });
-      moved = copy.scrollY - page.scrollY; // trust where the copy really ended up
-    }
-    movingLayer.style.transform = `translateY(${-moved}px)`;
-  }
-
-  function cancel() {
-    removeEventListener("wheel", onWheel);
-    movingLayer.style.transform = "none";
-  }
-
-  addEventListener("wheel", onWheel, { passive: true });
-  return {
-    includeCopy() {
-      copyIsIn = true;
-      move();
-      copyFrame.style.opacity = 1;
-    },
-    // Let the copy scroll by itself, but never in the middle of a swipe.
-    async handOver() {
-      while (performance.now() - lastScroll < 150) await wait(30);
-      removeEventListener("wheel", onWheel);
-      copyFrame.style.pointerEvents = "auto";
-      copyFrame.contentWindow.focus(); // so the arrow keys work right away
-    },
-    cancel,
+// The studio: plays the settling show on top of the real, running page.
+// The page underneath is never copied or paused, so everything on it keeps working.
+(() => {
+  // Play with these numbers, save, then click the Jarvis icon again to replay.
+  const FEEL = {
+    dimTime: 180, // how fast the page goes dark at the start (milliseconds)
+    settleTime: 620, // how long one piece takes to land
+    spread: 750, // time between the first and last piece starting
+    headStart: 220, // how long sections get before the small pieces follow
+    startScale: 1.22, // how close to you pieces start (1 = no change)
+    startLift: 46, // how far above their spot they start (pixels)
+    easing: "cubic-bezier(0.2, 1.25, 0.35, 1)", // above 1 = a small bounce as it lands
+    revealTime: 300, // how fast the live page takes over at the end
   };
-}
 
-// ---------- The real copy ----------
+  const STYLES = `
+    .cover, .piece, .outline { position: absolute; }
+    .cover { inset: 0; }
+    .piece { opacity: 0; will-change: transform, opacity; }
+    .outline { z-index: 1; opacity: 0; box-sizing: border-box; border: 1px solid #4aa3ff; background: rgb(74 163 255 / 0.16); }
+    .outline.section { background: none; } /* only the line, so it doesn't tint everything inside */
+  `;
 
-// Put the real page in the frame under the show. Answers true once it looks right.
-async function loadCopy(id, page) {
-  const copy = await waitForCopy(id);
-  if (copy.failed) return false;
+  // This file runs on every click, but the studio should only be set up once per page.
+  const studio = (globalThis.jarvis ??= { isOpen: false });
+  const wasOpen = studio.isOpen;
+  studio.play = play;
+  return wasOpen;
 
-  copyFrame.style.colorScheme = copy.colorScheme;
-  copyFrame.srcdoc = copy.html;
-  await untilStyled();
+  async function play(screenshot, page) {
+    if (!studio.isOpen) stayOnThisPage();
+    studio.isOpen = true;
+    const layers = [];
+    try {
+      const picture = await openPicture(screenshot);
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-  const website = copyFrame.contentDocument;
-  await Promise.race([website.fonts.ready, wait(2000)]);
-  keepLinksInside(website);
+      // Two layers, so a menu bar can stay put while everything else scrolls with the page.
+      const pinnedAreas = page.components.filter((component) => component.pinned && component.parent === -1);
+      const moving = addLayer(page, "absolute");
+      const pinned = addLayer(page, "fixed");
+      layers.push(moving, pinned);
+      const everything = { x: 0, y: 0, width: page.width, height: page.height };
+      addCover(moving, [everything], pinnedAreas);
+      addCover(pinned, pinnedAreas, []);
 
-  // Opening animations already played on the real site, so skip to how they ended.
-  for (const animation of website.getAnimations()) {
-    const endsByItself = Number.isFinite(animation.effect?.getComputedTiming().endTime);
-    if (endsByItself && animation.playState !== "paused") animation.finish();
-  }
+      const landings = page.components.map((component, index) => {
+        const children = page.components.filter((other) => other.parent === index);
+        const holes = component.pinned ? children : [...children, ...pinnedAreas];
+        const isBig = component.width * component.height > page.width * page.height * 0.4;
+        return land(component.pinned ? pinned : moving, component, isBig || children.length > 0, holes, picture, page);
+      });
+      await Promise.race([Promise.all(landings), panelScrolled(layers)]);
 
-  // Put every scrolled panel inside the page back where it was.
-  for (const element of website.querySelectorAll("[data-jarvis-scroll]")) {
-    const [left, top] = element.dataset.jarvisScroll.split(",").map(Number);
-    if (element !== website.scrollingElement) element.scrollTo({ left, top, behavior: "instant" });
-  }
-  return true;
-}
-
-// The copy may arrive before or after the studio starts looking for it.
-function waitForCopy(id) {
-  return new Promise((resolve) => {
-    const check = (copy) => copy?.id === id && resolve(copy);
-    chrome.storage.session.onChanged.addListener((changes) => check(changes.copy?.newValue));
-    chrome.storage.session.get("copy").then(({ copy }) => check(copy));
-  });
-}
-
-// Wait for the page's styles, but not for every image. Gives up waiting after 8 seconds.
-async function untilStyled() {
-  const deadline = performance.now() + 8000;
-  while (performance.now() < deadline) {
-    const website = copyFrame.contentDocument;
-    if (website.URL === "about:srcdoc" && website.readyState !== "loading") {
-      const styles = [...website.querySelectorAll("link[rel~=stylesheet]")]
-        .filter((link) => !link.media || matchMedia(link.media).matches);
-      if (website.readyState === "complete" || styles.every((link) => link.sheet)) return;
+      // Everything has landed: fade the show away and leave the live page.
+      await Promise.all(layers.map((layer) =>
+        layer.host.animate({ opacity: [1, 0] }, { duration: FEEL.revealTime, fill: "forwards" }).finished));
+    } finally {
+      for (const layer of layers) layer.host.remove();
     }
-    await wait(20);
   }
-}
 
-// Give the remaining images a moment, so nothing pops in after the show ends.
-async function finishLoading() {
-  const deadline = performance.now() + 3000;
-  while (copyFrame.contentDocument.readyState !== "complete" && performance.now() < deadline) await wait(20);
-}
+  // ---------- The settling animation ----------
 
-// Links shouldn't leave the studio. Links to a spot on the same page still scroll there.
-function keepLinksInside(website) {
-  website.addEventListener("click", (event) => {
-    const link = event.target.closest("a, area");
-    if (!link) return;
-    event.preventDefault();
-    const spot = link.getAttribute("href")?.match(/^#(.+)/)?.[1];
-    if (spot) website.getElementById(decodeURIComponent(spot))?.scrollIntoView();
-  });
-  website.addEventListener("submit", (event) => event.preventDefault());
-}
+  function land(layer, component, isSection, holes, picture, page) {
+    // Pieces nearer the top-left start sooner, so it sweeps across the page.
+    const distance = (component.x / page.width) * 0.35 + (component.y / page.height) * 0.65;
+    const delay = FEEL.dimTime * 0.6 + distance * FEEL.spread + (isSection ? 0 : FEEL.headStart);
 
-// From here on it's a real page, so let it adapt when the window changes size.
-function keepFittingWindow(page) {
-  const scale = innerWidth / page.width;
-  const fit = () => {
-    stage.style.width = `${innerWidth / scale}px`;
-    stage.style.height = `${innerHeight / scale}px`;
-  };
-  addEventListener("resize", fit);
-  fit();
-}
+    // Sections are big, so they move much less than small pieces do.
+    const strength = isSection ? 0.2 : 1;
+    const lift = FEEL.startLift * strength;
+    const scale = 1 + (FEEL.startScale - 1) * strength;
 
-// ---------- The settling animation ----------
+    const piece = addPiece(layer, component, holes, picture, page);
+    piece.animate({ opacity: [0, 1] }, { duration: FEEL.settleTime * 0.4, delay, fill: "forwards" });
+    piece.animate(
+      { transform: [`translateY(${-lift}px) scale(${scale})`, "none"] },
+      { duration: FEEL.settleTime, delay, easing: FEEL.easing, fill: "backwards" },
+    );
 
-function settle(page) {
-  return Promise.all(page.components.map((component, index) => {
-    const children = page.components.filter((other) => other.parent === index);
-    return land(component, children, page);
-  }));
-}
+    const outline = addBox(layer, "div", isSection ? "outline section" : "outline", component);
+    return outline.animate(
+      { opacity: [0, 1, 1, 0], offset: [0, 0.15, 0.6, 1] },
+      { duration: FEEL.settleTime * 1.6, delay },
+    ).finished;
+  }
 
-function land(component, children, page) {
-  const isSection = children.length > 0;
-  const layer = component.pinned ? pinnedLayer : movingLayer;
+  // Cut one component out of the screenshot. Sections get an empty slot for
+  // each piece that will land inside them.
+  function addPiece(layer, component, holes, picture, page) {
+    const sharpness = picture.width / page.width; // screenshots have extra pixels on sharp screens
+    const piece = addBox(layer, "canvas", "piece", component);
+    piece.width = Math.round(component.width * sharpness);
+    piece.height = Math.round(component.height * sharpness);
+    const pen = piece.getContext("2d");
+    pen.drawImage(picture, -component.x * sharpness, -component.y * sharpness);
+    pen.scale(sharpness, sharpness);
+    for (const hole of holes) pen.clearRect(hole.x - component.x, hole.y - component.y, hole.width, hole.height);
+    return piece;
+  }
 
-  // Pieces nearer the top-left start sooner, so it sweeps across the page.
-  const distance = (component.x / page.width) * 0.35 + (component.y / page.height) * 0.65;
-  const delay = distance * FEEL.spread + (isSection ? 0 : FEEL.headStart);
+  // ---------- The layers on top of the page ----------
 
-  // Sections are big, so they move much less than small pieces do.
-  const strength = isSection ? 0.2 : 1;
-  const lift = FEEL.startLift * strength;
-  const scale = 1 + (FEEL.startScale - 1) * strength;
+  // "absolute" layers scroll along with the page. "fixed" ones stay on the screen.
+  function addLayer(page, position) {
+    const host = document.createElement("jarvis-layer");
+    // "all: initial" and "important" stop the website's own styles from touching our layer.
+    host.style.cssText = `all: initial; position: ${position}; left: 0; top: 0; width: ${page.width}px; height: ${page.height}px;
+      overflow: clip; pointer-events: none; z-index: 2147483647`.replaceAll(";", " !important;") + " !important";
+    document.documentElement.append(host);
 
-  const piece = addBox(layer, "piece", component);
-  piece.style.backgroundSize = `${page.width}px ${page.height}px`;
-  piece.style.backgroundPosition = `${-component.x}px ${-component.y}px`;
-  if (isSection) piece.style.clipPath = cutHoles(component, children);
+    // Line it up with the screen, wherever the page happens to be scrolled.
+    const { left, top } = host.getBoundingClientRect();
+    host.style.setProperty("left", `${-left}px`, "important");
+    host.style.setProperty("top", `${-top}px`, "important");
 
-  piece.animate({ opacity: [0, 1] }, { duration: FEEL.settleTime * 0.4, delay, fill: "forwards" });
-  piece.animate(
-    { transform: [`translateY(${-lift}px) scale(${scale})`, "none"] },
-    { duration: FEEL.settleTime, delay, easing: FEEL.easing, fill: "backwards" },
-  );
+    // A closed "shadow root" is a private area that the website's code can't look into.
+    const root = host.attachShadow({ mode: "closed" });
+    const styles = new CSSStyleSheet();
+    styles.replaceSync(STYLES);
+    root.adoptedStyleSheets = [styles];
+    return { host, root, page };
+  }
 
-  const outline = addBox(layer, isSection ? "outline section" : "outline", component);
-  return outline.animate(
-    { opacity: [0, 1, 1, 0], offset: [0, 0.15, 0.6, 1] },
-    { duration: FEEL.settleTime * 1.6, delay },
-  ).finished;
-}
+  // Darkness for the pieces to land on.
+  function addCover(layer, areas, holes) {
+    const cover = document.createElement("canvas");
+    cover.className = "cover";
+    cover.width = layer.page.width;
+    cover.height = layer.page.height;
+    const pen = cover.getContext("2d");
+    pen.fillStyle = "#07090d";
+    for (const { x, y, width, height } of areas) pen.fillRect(x, y, width, height);
+    for (const { x, y, width, height } of holes) pen.clearRect(x, y, width, height);
+    layer.root.append(cover);
+    cover.animate({ opacity: [0, 1] }, { duration: FEEL.dimTime, easing: "ease-out" });
+  }
 
-// Leave an empty slot in a section for each piece that will land inside it.
-function cutHoles(section, children) {
-  const holes = children.map((child) => outlineOf({ ...child, x: child.x - section.x, y: child.y - section.y }));
-  return `path(evenodd, "M0 0H${section.width}V${section.height}H0Z ${holes.join(" ")}")`;
-}
+  function addBox(layer, tag, className, { x, y, width, height }) {
+    const box = document.createElement(tag);
+    box.className = className;
+    Object.assign(box.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
+    layer.root.append(box);
+    return box;
+  }
 
-// A rectangle, written the way CSS paths want it: start here, go right, down, left, close.
-function outlineOf({ x, y, width, height }) {
-  return `M${x} ${y}h${width}v${height}h${-width}z`;
-}
+  // ---------- Living with the real page ----------
 
-function addBox(layer, className, { x, y, width, height }) {
-  const box = document.createElement("div");
-  box.className = className;
-  Object.assign(box.style, { left: `${x}px`, top: `${y}px`, width: `${width}px`, height: `${height}px` });
-  layer.append(box);
-  return box;
-}
+  // Following a link would close the studio, so stop links that lead somewhere else.
+  // The website still hears the click, so menus and buttons work as usual.
+  function stayOnThisPage() {
+    addEventListener("click", (event) => {
+      const link = event.composedPath().find((element) => element.localName === "a" && element.href);
+      if (!link) return;
+      const address = new URL(link.href, location.href);
+      const isWebPage = address.protocol.startsWith("http");
+      const isThisPage = address.href.split("#")[0] === location.href.split("#")[0];
+      if (isWebPage && !isThisPage) event.preventDefault();
+    }, { capture: true });
 
-// ---------- Small helpers ----------
+    // Sending a form would do something real, like placing an order.
+    addEventListener("submit", (event) => {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }, { capture: true });
+  }
 
-function fade(selector, from, to) {
-  const timing = { duration: reduceMotion ? 0 : 300, fill: "forwards" };
-  return Promise.all([...document.querySelectorAll(selector)]
-    .map((element) => element.animate({ opacity: [from, to] }, timing).finished));
-}
+  // Some sites scroll a big panel instead of the page. Our pieces can't follow that,
+  // so this finishes when it happens, and the show ends early.
+  function panelScrolled(layers) {
+    return new Promise((resolve) => {
+      const starts = new Map();
+      const onScroll = ({ target }) => {
+        if (!layers[0].host.isConnected) return document.removeEventListener("scroll", onScroll, true);
+        if (!(target instanceof Element) || target.clientHeight < innerHeight * 0.5) return;
+        if (!starts.has(target)) starts.set(target, target.scrollTop);
+        else if (starts.get(target) !== target.scrollTop) resolve();
+      };
+      document.addEventListener("scroll", onScroll, true);
+    });
+  }
 
-function showNote(message) {
-  note.textContent = message;
-  note.hidden = false;
-}
-
-function wait(milliseconds) {
-  return new Promise((resolve) => setTimeout(resolve, milliseconds));
-}
+  // Unpack the screenshot by hand, because some websites block loading pictures from addresses.
+  function openPicture(screenshot) {
+    const bytes = Uint8Array.from(atob(screenshot.split(",")[1]), (letter) => letter.charCodeAt(0));
+    return createImageBitmap(new Blob([bytes], { type: "image/jpeg" }));
+  }
+})();
