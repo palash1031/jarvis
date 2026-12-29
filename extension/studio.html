@@ -8,6 +8,16 @@
     <script type="module" src="studio.js"></script>
   </head>
   <body>
-    <main id="stage"><div id="backdrop"></div></main>
+    <main id="stage">
+      <!-- "allow-scripts" keeps video and canvas looking normal. The copy still can't
+           run code: copy.js strips it out and adds a rule that blocks the rest. -->
+      <iframe id="copy" title="Copied website" sandbox="allow-same-origin allow-scripts"></iframe>
+      <!-- The settling show, on top of the copy. One layer scrolls, the other stays put. -->
+      <div id="show">
+        <div class="layer" id="moving"><div class="cover"></div><div class="backdrop"></div></div>
+        <div class="layer" id="pinned"><div class="cover"></div><div class="backdrop"></div></div>
+      </div>
+    </main>
+    <p id="note" role="status" hidden></p>
   </body>
 </html>
