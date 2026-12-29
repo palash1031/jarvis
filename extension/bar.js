@@ -1,0 +1,173 @@
+// The bar: the dark pill at the bottom. It shows what Jarvis hears and says, lets you type
+// instead of talk, and draws the boxes around whatever is about to change.
+(() => {
+  const studio = globalThis.jarvis;
+  if (studio.bar) return; // already set up on this page
+
+  const STYLES = `
+    * { box-sizing: border-box; margin: 0; }
+    .bar {
+      --spring: cubic-bezier(0.3, 1.35, 0.4, 1);
+      position: absolute; left: 50%; bottom: 28px; translate: -50% 0; pointer-events: auto; cursor: text;
+      display: flex; align-items: center; gap: 12px; padding: 11px 11px 11px 14px; border-radius: 28px;
+      color: #f5f5f7; font: 500 16px/22px -apple-system, "SF Pro Text", "Inter", system-ui, sans-serif; letter-spacing: -0.01em;
+      background: rgb(22 22 26 / 0.78); backdrop-filter: blur(28px) saturate(1.8);
+      box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.2), 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 18px 50px rgb(0 0 0 / 0.35);
+      animation: arrive 600ms var(--spring) backwards;
+    }
+    @keyframes arrive { from { opacity: 0; translate: -50% 40px; scale: 0.9; } }
+
+    .orb { --loudness: 0; flex: none; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; scale: calc(1 + var(--loudness) * 0.45);
+      transition: scale 90ms ease-out, opacity 300ms, filter 300ms; box-shadow: 0 0 calc(6px + var(--loudness) * 22px) rgb(74 163 255 / 0.75); }
+    .orb::before { content: ""; display: block; width: 100%; height: 100%; filter: blur(3px); scale: 1.35;
+      background: conic-gradient(#4aa3ff, #a78bfa, #f0abfc, #67e8f9, #4aa3ff); animation: spin 7s linear infinite; }
+    .thinking .orb::before { animation-duration: 0.9s; }
+    .deaf .orb { filter: grayscale(1); opacity: 0.45; }
+    @keyframes spin { to { rotate: 360deg; } }
+
+    .words { position: relative; overflow: hidden; width: 0; height: 22px; transition: width 380ms var(--spring), height 380ms var(--spring); }
+    p { position: absolute; left: 0; bottom: 0; width: max-content; max-width: min(520px, 100vw - 150px); overflow-wrap: anywhere; }
+    p.new { animation: appear 320ms ease-out; }
+    @keyframes appear { from { opacity: 0; filter: blur(6px); translate: 0 6px; } }
+    .idle p { color: rgb(255 255 255 / 0.55); }
+    .thinking p { color: transparent; background: linear-gradient(100deg, rgb(255 255 255 / 0.5) 40%, #fff 50%, rgb(255 255 255 / 0.5) 60%) 0 0 / 250% 100%;
+      background-clip: text; animation: shimmer 1.3s linear infinite; }
+    @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+    input { display: none; width: 340px; max-width: calc(100vw - 150px); height: 22px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+    input::placeholder { color: rgb(255 255 255 / 0.45); }
+    .typing input { display: block; }
+    .typing .words { display: none; }
+
+    button { flex: none; display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+      color: inherit; background: rgb(255 255 255 / 0.1); transition: background 150ms; }
+    button:hover { background: rgb(255 255 255 / 0.2); }
+    button:focus-visible { outline: 2px solid #4aa3ff; outline-offset: 2px; }
+    button::before { content: ""; width: 18px; height: 18px; background: currentColor; mask: var(--microphone) center / contain no-repeat; }
+    .deaf button::before { mask-image: var(--microphone-off); }
+
+    .lock { position: absolute; left: 0; top: 0; border: 1.5px solid #4aa3ff; background: rgb(74 163 255 / 0.12); }
+
+    @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
+  `;
+  const drawIcon = (extra) => `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>${extra}</svg>`)}')`;
+
+  const host = document.createElement("jarvis-layer");
+  host.style.cssText = ["all: initial", "position: fixed", "inset: 0", "pointer-events: none", "overflow: clip", "z-index: 2147483647"]
+    .map((rule) => `${rule} !important`).join(";");
+  const root = host.attachShadow({ mode: "closed" });
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(STYLES);
+  root.adoptedStyleSheets = [sheet];
+
+  const locks = make("div", root);
+  const bar = make("div", root, { className: "bar idle", role: "region", ariaLabel: "Jarvis" });
+  const orb = make("div", bar, { className: "orb" });
+  const words = make("div", bar, { className: "words", ariaLive: "polite" });
+  const text = make("p", words);
+  const input = make("input", bar, { placeholder: "Type a change", ariaLabel: "Type a change" });
+  const button = make("button", bar, { type: "button" });
+  button.style.setProperty("--microphone", drawIcon(""));
+  button.style.setProperty("--microphone-off", drawIcon('<path d="M4 4l16 16"/>'));
+  document.documentElement.append(host);
+
+  let mood = "idle";
+  let whenTextIsClicked;
+  let unlock = () => {};
+
+  studio.bar = {
+    say, lockOn,
+    // Go back to the hint, unless something newer is showing by now.
+    fade: (hint, message) => mood === "answer" && text.textContent === message && say(hint, "idle"),
+    letGo: () => unlock(),
+    // talk.js fills these in.
+    onType() {}, onTyping() {}, onMicrophone() {},
+    set loudness(value) { orb.style.setProperty("--loudness", value.toFixed(2)); },
+    set isDeaf(value) {
+      bar.classList.toggle("deaf", value);
+      button.ariaLabel = value ? "Turn the microphone on" : "Turn the microphone off";
+      if (value) this.loudness = 0;
+    },
+  };
+  studio.bar.isDeaf = true;
+
+  // `newMood`: "idle" is a dim hint, "hearing" is your words, "thinking" shimmers, "answer" is Jarvis.
+  function say(message, newMood, onClick) {
+    const isSwitching = newMood !== mood && !(mood === "hearing" && newMood === "thinking");
+    bar.classList.remove(mood);
+    bar.classList.add((mood = newMood));
+    whenTextIsClicked = onClick;
+    text.textContent = message;
+    text.classList.toggle("new", isSwitching);
+    words.style.width = `${Math.ceil(text.getBoundingClientRect().width)}px`;
+    words.style.height = `${Math.min(66, text.offsetHeight)}px`; // three lines at most, newest at the bottom
+  }
+
+  // ---------- Typing ----------
+
+  bar.addEventListener("click", (event) => {
+    if (event.target === button) return studio.bar.onMicrophone();
+    if (whenTextIsClicked) return whenTextIsClicked();
+    bar.classList.add("typing");
+    input.focus();
+    studio.bar.onTyping(true);
+  });
+  input.addEventListener("blur", stopTyping);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") input.blur();
+    if (event.key !== "Enter" || event.isComposing || !input.value.trim()) return;
+    const typed = input.value.trim();
+    input.blur();
+    studio.bar.onType(typed);
+  });
+  // Don't let the website react to your typing as if it were a keyboard shortcut.
+  for (const type of ["keydown", "keyup", "keypress", "input", "paste"]) root.addEventListener(type, (event) => event.stopPropagation());
+
+  function stopTyping() {
+    bar.classList.remove("typing");
+    input.value = "";
+    studio.bar.onTyping(false);
+  }
+
+  // ---------- The boxes that lock on to what's about to change ----------
+
+  function lockOn(selector) {
+    unlock();
+    const targets = studio.findAll(selector).filter(isOnScreen).slice(0, 40);
+    const boxes = targets.map((target, index) => {
+      const box = make("div", locks, { className: "lock" });
+      box.style.borderRadius = getComputedStyle(target).borderRadius;
+      box.animate({ opacity: [0, 1], scale: [1.35, 1] }, { duration: 420, delay: index * 25, easing: "cubic-bezier(0.2, 1.25, 0.35, 1)", fill: "backwards" });
+      return box;
+    });
+
+    // Follow the elements, because the page can scroll or move while the box is up.
+    let isFollowing = true;
+    (function follow() {
+      if (!isFollowing) return;
+      targets.forEach((target, index) => {
+        const { x, y, width, height } = target.getBoundingClientRect();
+        Object.assign(boxes[index].style, { translate: `${x - 4}px ${y - 4}px`, width: `${width + 8}px`, height: `${height + 8}px` });
+      });
+      requestAnimationFrame(follow);
+    })();
+
+    unlock = async () => {
+      unlock = () => {};
+      await Promise.all(boxes.map((box) => box.animate({ opacity: 0 }, { duration: 450, fill: "forwards" }).finished));
+      isFollowing = false;
+      for (const box of boxes) box.remove();
+    };
+  }
+
+  function isOnScreen(element) {
+    const { left, top, right, bottom, width, height } = element.getBoundingClientRect();
+    return width >= 8 && height >= 8 && right > 0 && bottom > 0 && left < innerWidth && top < innerHeight;
+  }
+
+  function make(tag, parent, settings = {}) {
+    const element = Object.assign(document.createElement(tag), settings);
+    parent.append(element);
+    return element;
+  }
+})();
