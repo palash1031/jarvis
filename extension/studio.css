@@ -1,0 +1,45 @@
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #07090d;
+}
+
+/* The stage is the size of the original page. --shot is the screenshot. */
+#stage {
+  position: relative;
+  transform-origin: 0 0;
+}
+
+/* The whole screenshot. It fades in last, once the pieces have settled. */
+#backdrop {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: var(--shot) 0 0 / 100% 100%;
+}
+
+/* One component, cut out of the screenshot. */
+.piece {
+  position: absolute;
+  opacity: 0;
+  background-image: var(--shot);
+  will-change: transform, opacity;
+}
+
+/* The inspect-style highlight around a component. */
+.outline {
+  position: absolute;
+  z-index: 1;
+  opacity: 0;
+  box-sizing: border-box;
+  border: 1px solid #4aa3ff;
+  background: rgb(74 163 255 / 0.16);
+  pointer-events: none;
+}
+
+/* Big sections only get the line, so they don't tint everything inside them. */
+.outline.section {
+  background: none;
+}
