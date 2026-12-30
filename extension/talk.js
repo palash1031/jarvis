@@ -5,12 +5,14 @@
   studio.isTalking = true;
   const { bar, changes } = studio;
 
-  // Play with these to change how patient Jarvis is (milliseconds).
+  // Play with these to change how patient Jarvis is (milliseconds). "Quiet" means no words and no "uhhh".
   const PATIENCE = {
     thinkAfter: 450, // quiet time before he starts thinking. If you go on, he forgets it and starts over.
     oneWord: 1000, // the same, when you've only said one word, because there's usually more coming
     showAfter: 1000, // quiet time before he may change anything you can see
-    unfinished: 4000, // how long he waits when it sounds like you're mid-sentence
+    aim: 350, // how long the boxes show before the change lands
+    unfinished: 3000, // quiet time in the middle of a sentence before he helps you finish it
+    hesitating: 4000, // how long after your last word an "uhhh" can still hold him back
   };
   // After each change Jarvis looks at the result and fixes it if it came out wrong.
   // It costs one more request each time, so set this to false to save money.
@@ -20,12 +22,15 @@
   // Notes Jarvis gets from us instead of from you.
   const FIX = "That didn't work.";
   const LOOK = "This is how it came out. Check your work.";
+  const STUCK = "They've trailed off, so this is all you'll get for now. If it's clear what they want, do it. If not, offer two specific ways to finish their sentence that would suit this page, in one short question.";
+  const FILLERS = /\b(u+h+|u+m+|h+m+|a+h+|e+r+m*)\b[,.]?/gi;
 
   const turns = []; // the conversation so far, so "make it slower" makes sense
   let heardCount = 0; // how many words the microphone has heard in total
   let answeredCount = 0; // how many of those Jarvis has already dealt with
   let words = ""; // what you've said since then
-  let lastHeardAt = 0;
+  let lastWordAt = 0;
+  let lastVoiceAt = 0; // the last time you made any sound, "uhhh" included
   let picture; // what the screen looked like when you started talking
   let thought; // the answer Jarvis is working on right now
   let timer; // the next thing to do once it's been quiet long enough
@@ -33,18 +38,18 @@
   // ---------- 1. Hearing ----------
 
   function hear(transcript) {
-    const all = transcript.split(/\s+/).filter(Boolean);
+    const all = transcript.replace(FILLERS, "").split(/\s+/).filter(Boolean);
     heardCount = all.length;
     const fresh = all.slice(answeredCount).join(" ");
     if (simplify(fresh) === simplify(words)) return; // the same words again, now with punctuation
     words = fresh;
     if (!words) return;
 
-    lastHeardAt = performance.now();
+    lastWordAt = performance.now();
     if (thought && !thought.isShowing) thought.cancel(); // you weren't done, so he forgets that answer
     bar.say(words, "hearing");
     if (!picture || performance.now() - picture.takenAt > 4000) takePicture();
-    waitThen(answer, words.includes(" ") ? PATIENCE.thinkAfter : PATIENCE.oneWord);
+    whenQuiet(answer, words.includes(" ") ? PATIENCE.thinkAfter : PATIENCE.oneWord);
   }
 
   const simplify = (text) => text.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "");
@@ -52,6 +57,16 @@
   function waitThen(action, time) {
     clearTimeout(timer);
     timer = setTimeout(action, time);
+  }
+
+  // Like waitThen, but the countdown starts over every time you make a sound.
+  function whenQuiet(action, time) {
+    waitThen(() => (quietFor() < time ? whenQuiet(action, time) : action()), time - quietFor());
+  }
+
+  function quietFor() {
+    const lastUhhh = Math.min(lastVoiceAt, lastWordAt + PATIENCE.hesitating); // so background noise can't hold him forever
+    return performance.now() - Math.max(lastWordAt, lastUhhh);
   }
 
   // ---------- 2. Thinking ----------
@@ -88,7 +103,7 @@
 
     if (mine.note === LOOK && (reply.error || reply.turn === "ignore")) return forget(mine); // it looks fine
     if (reply.error) {
-      if (mine.isShowing) for (const { name, isComplete } of reply.changes) if (!isComplete) changes.remove(name);
+      for (const { name } of reply.changes) changes.dropDraft(name);
       bar.letGo();
       forget(mine);
       moveOn();
@@ -97,7 +112,7 @@
     if (reply.turn === "unfinished") {
       forget(mine);
       bar.say(words, "hearing");
-      return waitThen(() => answer("They've stopped talking, so this is all you'll get. Answer it now."), PATIENCE.unfinished);
+      return whenQuiet(() => answer(STUCK), PATIENCE.unfinished);
     }
     if (reply.turn === "ignore") {
       forget(mine);
@@ -116,14 +131,17 @@
 
   function showWhenQuiet(mine, reply) {
     if (!mine.isShowing) {
-      const stillToWait = PATIENCE.showAfter - (performance.now() - lastHeardAt);
-      if (stillToWait > 0) return void setTimeout(() => consider(mine), stillToWait);
+      if (quietFor() < PATIENCE.showAfter) return whenQuiet(() => consider(mine), PATIENCE.showAfter);
       mine.isShowing = true; // from here on, new words are a follow-up instead of the same sentence
       moveOn();
     }
 
-    if (reply.target && !mine.target) bar.lockOn((mine.target = reply.target));
+    if (reply.target && !mine.target) {
+      bar.lockOn((mine.target = reply.target));
+      mine.aimedAt = performance.now();
+    }
     if (reply.say && !mine.said) bar.say((mine.said = reply.say), "answer");
+    if (performance.now() - mine.aimedAt < PATIENCE.aim) return void setTimeout(() => consider(mine), PATIENCE.aim);
     for (const { name, css } of reply.changes) changes.draft(name, css);
     if (mine.isDone && !mine.isFinishing) finish(mine, reply);
   }
@@ -184,11 +202,10 @@
   // Pick the pieces out of Jarvis's reply. It may still be half written.
   function readReply(text = "") {
     const find = (tag, from = text) => from.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1].trim();
-    const changes = [...text.matchAll(/<change name="([^"]+)">([\s\S]*?)(<\/change>|$)/g)].map(([, name, inside, end]) => ({
+    const changes = [...text.matchAll(/<change name="([^"]+)">([\s\S]*?)(?:<\/change>|$)/g)].map(([, name, inside]) => ({
       name,
       css: inside.match(/<css>([\s\S]*?)(<\/css>|$)/)?.[1] ?? "",
       js: find("js", inside) ?? "",
-      isComplete: end !== "",
     }));
     const removed = [...text.matchAll(/<remove name="([^"]+)"\s*\/?>/g)].map(([, name]) => name);
     return { turn: find("turn"), target: find("target"), say: find("say"), error: find("error"), changes, removed };
@@ -208,11 +225,14 @@
     if (ears !== mine) return;
     heardCount = answeredCount = 0;
     mine.phone = chrome.runtime.connect({ name: "ears" });
-    mine.phone.onMessage.addListener(({ words, loudness, problem }) => {
+    mine.phone.onMessage.addListener(({ words, loudness, isVoice, problem }) => {
       if (words !== undefined) hear(words);
       if (loudness !== undefined) {
         bar.isDeaf = false;
         bar.loudness = loudness;
+        const now = performance.now();
+        if (isVoice) lastVoiceAt = now;
+        bar.isHesitating = now - lastVoiceAt < 500 && now - lastWordAt > 700; // a voice, but no words
       }
       if (problem) {
         wantsMicrophone = false;
@@ -248,7 +268,7 @@
   bar.onType = (typed) => {
     if (thought && !thought.isShowing) thought.cancel();
     words = typed;
-    lastHeardAt = 0; // you pressed Enter, so there's nothing to wait for
+    lastWordAt = -Infinity; // you pressed Enter, so there's nothing to wait for
     answer("They typed this, so it's finished.");
   };
   // Never listen from a tab you aren't looking at.

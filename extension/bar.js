@@ -26,6 +26,7 @@
     @keyframes spin { to { rotate: 360deg; } }
 
     .words { position: relative; overflow: hidden; width: 0; height: 22px; transition: width 380ms var(--spring), height 380ms var(--spring); }
+    .hearing .words { transition: width 140ms ease-out, height 140ms ease-out; } /* keep up with you */
     p { position: absolute; left: 0; bottom: 0; width: max-content; max-width: min(520px, 100vw - 150px); overflow-wrap: anywhere; }
     p.new { animation: appear 320ms ease-out; }
     @keyframes appear { from { opacity: 0; filter: blur(6px); translate: 0 6px; } }
@@ -33,6 +34,16 @@
     .thinking p { color: transparent; background: linear-gradient(100deg, rgb(255 255 255 / 0.5) 40%, #fff 50%, rgb(255 255 255 / 0.5) 60%) 0 0 / 250% 100%;
       background-clip: text; animation: shimmer 1.3s linear infinite; }
     @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
+
+    /* Three dots that breathe while you go "uhhh", so you can tell he's still with you. */
+    .dots { display: flex; gap: 4px; width: 0; margin-left: -12px; opacity: 0; transition: width 300ms var(--spring), margin 300ms var(--spring), opacity 200ms; }
+    .dots i { flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: breathe 1.1s ease-in-out infinite; }
+    .dots i:nth-child(2) { animation-delay: 0.16s; }
+    .dots i:nth-child(3) { animation-delay: 0.32s; }
+    @keyframes breathe { 0%, 70%, 100% { opacity: 0.35; } 35% { opacity: 1; translate: 0 -2px; } }
+    .hesitating .dots { width: 23px; margin-left: 0; opacity: 1; }
+    .hesitating.idle .words { width: 0 !important; margin-right: -12px; } /* the hint makes room for them */
+    .typing .dots { display: none; }
 
     input { display: none; width: 340px; max-width: calc(100vw - 150px); height: 22px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
     input::placeholder { color: rgb(255 255 255 / 0.45); }
@@ -65,6 +76,8 @@
   const orb = make("div", bar, { className: "orb" });
   const words = make("div", bar, { className: "words", ariaLive: "polite" });
   const text = make("p", words);
+  const dots = make("div", bar, { className: "dots", ariaHidden: "true" });
+  for (let i = 0; i < 3; i++) make("i", dots);
   const input = make("input", bar, { placeholder: "Type a change", ariaLabel: "Type a change" });
   const button = make("button", bar, { type: "button" });
   button.style.setProperty("--microphone", drawIcon(""));
@@ -83,10 +96,12 @@
     // talk.js fills these in.
     onType() {}, onTyping() {}, onMicrophone() {},
     set loudness(value) { orb.style.setProperty("--loudness", value.toFixed(2)); },
+    set isHesitating(value) { bar.classList.toggle("hesitating", value); },
     set isDeaf(value) {
       bar.classList.toggle("deaf", value);
       button.ariaLabel = value ? "Turn the microphone on" : "Turn the microphone off";
       if (value) this.loudness = 0;
+      if (value) this.isHesitating = false;
     },
   };
   studio.bar.isDeaf = true;

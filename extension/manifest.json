@@ -1,11 +1,12 @@
 {
   "manifest_version": 3,
   "name": "Jarvis",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Pull any website into the studio, then change it by talking.",
-  "minimum_chrome_version": "138",
+  "minimum_chrome_version": "142",
   "permissions": ["activeTab", "scripting", "offscreen", "userScripts"],
   "host_permissions": ["http://127.0.0.1:4141/*"],
   "action": { "default_title": "Pull this website" },
+  "options_page": "setup.html",
   "background": { "service_worker": "background.js" }
 }

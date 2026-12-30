@@ -1,5 +1,5 @@
-// The setup page: checks the three things Jarvis needs, once a second.
-const steps = Object.fromEntries(["microphone", "scripts", "brain"].map((id) => [id, document.getElementById(id)]));
+// The setup page: checks the things Jarvis needs, over and over.
+const steps = Object.fromEntries(["microphone", "hearing", "scripts", "brain"].map((id) => [id, document.getElementById(id)]));
 
 steps.microphone.querySelector("button").onclick = async () => {
   const microphone = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => undefined);
@@ -7,11 +7,20 @@ steps.microphone.querySelector("button").onclick = async () => {
   if (!microphone) steps.microphone.querySelector("span").textContent = "Chrome said no. Click the icon at the left of the address bar to allow the microphone.";
   check();
 };
+const onThisComputer = { langs: [navigator.language], processLocally: true };
+steps.hearing.querySelector("button").onclick = async () => {
+  const note = steps.hearing.querySelector("span");
+  note.textContent = "Downloading. This takes about half a minute.";
+  const worked = await SpeechRecognition.install(onThisComputer).catch(() => false);
+  note.textContent = worked ? "Your voice stays on this computer." : "Chrome couldn't download it for your language. That's okay, he'll use Google's.";
+  check();
+};
 steps.scripts.querySelector("button").onclick = () => chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
 
 async function check() {
   const { state } = await navigator.permissions.query({ name: "microphone" });
   steps.microphone.classList.toggle("done", state === "granted");
+  steps.hearing.classList.toggle("done", (await SpeechRecognition.available(onThisComputer)) === "available");
   steps.scripts.classList.toggle("done", Boolean(chrome.userScripts));
 
   if (steps.brain.classList.contains("done")) return;

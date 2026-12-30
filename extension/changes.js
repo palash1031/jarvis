@@ -12,15 +12,24 @@
     names: () => [...live.keys()],
     remember: () => past.push(new Map(live)),
     draft,
+    dropDraft,
     apply,
     remove,
     undo,
   };
 
   // While the AI is still writing: show the rules that are finished so far.
+  // If it's adjusting an earlier change, they go on top of the old version until the new one is complete.
   function draft(name, css) {
-    if (!live.has(name)) sheetFor(name).replaceSync(finishedRules(css));
+    sheetFor(name).replaceSync(cssOf(name) + finishedRules(css));
   }
+
+  // The AI never finished, so go back to how it was.
+  function dropDraft(name) {
+    sheets.get(name)?.replaceSync(cssOf(name));
+  }
+
+  const cssOf = (name) => live.get(name)?.css ?? "";
 
   // The whole change has arrived. Returns what went wrong, or nothing if it worked.
   async function apply(name, { css, js }) {
@@ -64,14 +73,19 @@
   }
 
   // Cut unfinished CSS after its last complete rule, by counting { and }.
+  // Named colors like --bg don't wait for the whole rule, so a new theme rolls in while it's being written.
   function finishedRules(css) {
     let depth = 0;
-    let end = 0;
-    for (const { 0: found, index } of css.matchAll(/\/\*[\s\S]*?(\*\/|$)|"[^"]*("|$)|'[^']*('|$)|[{}]/g)) {
+    let finished = "";
+    let pieceStart = 0;
+    for (const { 0: found, index } of css.matchAll(/\/\*[\s\S]*?(\*\/|$)|"[^"]*("|$)|'[^']*('|$)|[{};]/g)) {
+      const piece = css.slice(pieceStart, index).trim();
+      pieceStart = index + found.length;
       if (found === "{") depth++;
-      if (found === "}" && --depth === 0) end = index + 1;
+      if (found === "}" && --depth === 0) finished = css.slice(0, pieceStart);
+      if (found === ";" && depth === 1 && piece.startsWith("--")) finished = css.slice(0, pieceStart) + "}";
     }
-    return css.slice(0, end);
+    return finished;
   }
 
   // Parts like ":hover" aren't true right now, so leave them out when checking.

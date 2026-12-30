@@ -7,6 +7,9 @@ import Anthropic from "@anthropic-ai/sdk";
 const PORT = 4141;
 const MODEL = "claude-opus-5-6";
 const EFFORT = "low"; // how long Claude thinks first: low, medium, high (low is fastest)
+// Goes after what you said. Without it, big requests start with up to 10 seconds of silent thinking.
+// Set it to "" to feel the difference.
+const HURRY = "Answer directly without deliberating.";
 const PRICES = { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 }; // dollars per million tokens
 
 const claude = new Anthropic();
@@ -68,7 +71,7 @@ function toMessages({ turns, picture }) {
     // "cache_control" lets Claude skip re-reading everything up to here next time.
     if (page) content.push({ type: "text", text: `<page>\n${page}\n</page>`, ...(isLatest && { cache_control: { type: "ephemeral" } }) });
     if (isLatest && picture) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: picture } });
-    content.push({ type: "text", text: [`Changes on the page now: ${live.join(", ") || "none"}`, words && `They said: "${words}"`, note].filter(Boolean).join("\n") });
+    content.push({ type: "text", text: [`Changes on the page now: ${live.join(", ") || "none"}`, words && `They said: "${words}"`, note, isLatest && words && HURRY].filter(Boolean).join("\n") });
 
     const messages = [{ role: "user", content }];
     if (!isLatest) messages.push({ role: "assistant", content: reply });
