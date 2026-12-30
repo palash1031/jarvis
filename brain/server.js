@@ -5,12 +5,14 @@ import { readFile } from "node:fs/promises";
 import Anthropic from "@anthropic-ai/sdk";
 
 const PORT = 4141;
-const MODEL = "claude-opus-5-6";
+const NORMAL = { model: "claude-opus-5-6" };
+// The lightning bolt in the bar. Writes up to 2.5 times faster and costs double. Opus 5.6 can't do it, so this is 5.5.
+const FAST = { model: "claude-opus-5-5", speed: "fast" };
 const EFFORT = "low"; // how long Claude thinks first: low, medium, high (low is fastest)
 // Goes after what you said. Without it, big requests start with up to 10 seconds of silent thinking.
 // Set it to "" to feel the difference.
 const HURRY = "Answer directly without deliberating.";
-const PRICES = { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 }; // dollars per million tokens
+const PRICES = { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 }; // dollars per million tokens, doubled when fast
 
 const claude = new Anthropic();
 
@@ -23,7 +25,7 @@ const server = createServer(async (request, response) => {
 
   try {
     if (request.method === "GET") {
-      await claude.models.retrieve(MODEL); // free, and proves the key works
+      await claude.models.retrieve(NORMAL.model); // free, and proves the key works
       response.write("ready");
     } else {
       await answer(JSON.parse(await readAll(request)), response);
@@ -36,13 +38,13 @@ const server = createServer(async (request, response) => {
   response.end();
 });
 
-async function answer(conversation, response) {
+async function answer(conversation, response, mode = conversation.isFast ? FAST : NORMAL) {
   const startedAt = performance.now();
   const seconds = () => ((performance.now() - startedAt) / 1000).toFixed(1) + "s";
   let firstWordAt;
 
   const stream = claude.beta.messages.stream({
-    model: MODEL,
+    ...mode,
     max_tokens: 64000,
     output_config: { effort: EFFORT },
     // Read fresh every time, so you can edit prompt.md and just try again.
@@ -51,16 +53,22 @@ async function answer(conversation, response) {
     // If Claude's safety check wrongly declines, a second model answers instead.
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
-  });
+  }, mode === FAST ? { maxRetries: 0 } : {}); // if fast mode is full, don't wait for a spot
   response.on("close", () => stream.abort());
   stream.on("text", (text) => {
     firstWordAt ??= seconds();
     response.write(text);
   });
 
-  const { usage, stop_reason } = await stream.finalMessage();
-  if (stop_reason === "refusal") response.write("<error>I can't help with that one.</error>");
-  console.log(`"${conversation.turns.at(-1).words}"  first word ${firstWordAt}, done ${seconds()}, ${cost(usage)}`);
+  try {
+    const { usage, stop_reason } = await stream.finalMessage();
+    if (stop_reason === "refusal") response.write("<error>I can't help with that one.</error>");
+    console.log(`"${conversation.turns.at(-1).words}"  first word ${firstWordAt}, done ${seconds()}, ${cost(usage)}${usage.speed === "fast" ? " (fast)" : ""}`);
+  } catch (error) {
+    if (mode === NORMAL || firstWordAt || response.destroyed) throw error;
+    console.log(`Fast mode didn't work, so I'm using normal speed. ${error.message}`);
+    await answer(conversation, response, NORMAL);
+  }
 }
 
 // Shape the conversation the way Claude expects it: you, Jarvis, you, Jarvis, you.
@@ -90,7 +98,7 @@ function explain(error) {
 function cost(usage) {
   const total = usage.input_tokens * PRICES.input + (usage.cache_creation_input_tokens ?? 0) * PRICES.cacheWrite
     + (usage.cache_read_input_tokens ?? 0) * PRICES.cacheRead + usage.output_tokens * PRICES.output;
-  return `$${(total / 1_000_000).toFixed(3)}`;
+  return `$${((usage.speed === "fast" ? total * 2 : total) / 1_000_000).toFixed(3)}`;
 }
 
 async function readAll(request) {

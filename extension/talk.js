@@ -88,7 +88,7 @@
       Object.assign(mine, { text, isDone });
       consider(mine);
     });
-    mine.phone.postMessage({ turns: [...turns, mine.turn], picture: image });
+    mine.phone.postMessage({ turns: [...turns, mine.turn], picture: image, isFast: bar.isFast });
   }
 
   function forget(mine) {

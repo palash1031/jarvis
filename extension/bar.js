@@ -27,7 +27,7 @@
 
     .words { position: relative; overflow: hidden; width: 0; height: 22px; transition: width 380ms var(--spring), height 380ms var(--spring); }
     .hearing .words { transition: width 140ms ease-out, height 140ms ease-out; } /* keep up with you */
-    p { position: absolute; left: 0; bottom: 0; width: max-content; max-width: min(520px, 100vw - 150px); overflow-wrap: anywhere; }
+    p { position: absolute; left: 0; bottom: 0; width: max-content; max-width: min(520px, 100vw - 190px); overflow-wrap: anywhere; }
     p.new { animation: appear 320ms ease-out; }
     @keyframes appear { from { opacity: 0; filter: blur(6px); translate: 0 6px; } }
     .idle p { color: rgb(255 255 255 / 0.55); }
@@ -45,7 +45,7 @@
     .hesitating.idle .words { width: 0 !important; margin-right: -12px; } /* the hint makes room for them */
     .typing .dots { display: none; }
 
-    input { display: none; width: 340px; max-width: calc(100vw - 150px); height: 22px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+    input { display: none; width: 340px; max-width: calc(100vw - 190px); height: 22px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
     input::placeholder { color: rgb(255 255 255 / 0.45); }
     .typing input { display: block; }
     .typing .words { display: none; }
@@ -54,14 +54,18 @@
       color: inherit; background: rgb(255 255 255 / 0.1); transition: background 150ms; }
     button:hover { background: rgb(255 255 255 / 0.2); }
     button:focus-visible { outline: 2px solid #4aa3ff; outline-offset: 2px; }
-    button::before { content: ""; width: 18px; height: 18px; background: currentColor; mask: var(--microphone) center / contain no-repeat; }
-    .deaf button::before { mask-image: var(--microphone-off); }
+    button::before { content: ""; width: 18px; height: 18px; background: currentColor; mask: var(--icon) center / contain no-repeat; }
+    .bolt { margin-right: -6px; transition: background 250ms, box-shadow 250ms, scale 350ms var(--spring); }
+    .bolt:active { scale: 0.85; }
+    .fast .bolt { color: #1c1600; background: #ffd60a; box-shadow: 0 0 18px rgb(255 214 10 / 0.5); } /* lit up, so you never forget it's on */
 
     .lock { position: absolute; left: 0; top: 0; border: 1.5px solid #4aa3ff; background: rgb(74 163 255 / 0.12); }
 
     @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
   `;
-  const drawIcon = (extra) => `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>${extra}</svg>`)}')`;
+  const drawIcon = (shapes) => `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`)}')`;
+  const MICROPHONE = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>';
+  const BOLT = '<path fill="black" d="M13 3L5 14h6l-1 7 8-11h-6z"/>';
 
   const host = document.createElement("jarvis-layer");
   host.style.cssText = ["all: initial", "position: fixed", "inset: 0", "pointer-events: none", "overflow: clip", "z-index: 2147483647"]
@@ -79,9 +83,10 @@
   const dots = make("div", bar, { className: "dots", ariaHidden: "true" });
   for (let i = 0; i < 3; i++) make("i", dots);
   const input = make("input", bar, { placeholder: "Type a change", ariaLabel: "Type a change" });
-  const button = make("button", bar, { type: "button" });
-  button.style.setProperty("--microphone", drawIcon(""));
-  button.style.setProperty("--microphone-off", drawIcon('<path d="M4 4l16 16"/>'));
+  const bolt = make("button", bar, { type: "button", className: "bolt", ariaLabel: "Fast mode", title: "Fast mode: quicker answers, double the price" });
+  bolt.style.setProperty("--icon", drawIcon(BOLT));
+  bolt.addEventListener("mousedown", (event) => event.preventDefault()); // so it doesn't wipe what you're typing
+  const microphone = make("button", bar, { type: "button" });
   document.documentElement.append(host);
 
   let mood = "idle";
@@ -99,12 +104,20 @@
     set isHesitating(value) { bar.classList.toggle("hesitating", value); },
     set isDeaf(value) {
       bar.classList.toggle("deaf", value);
-      button.ariaLabel = value ? "Turn the microphone on" : "Turn the microphone off";
+      microphone.ariaLabel = value ? "Turn the microphone on" : "Turn the microphone off";
+      microphone.style.setProperty("--icon", drawIcon(value ? `${MICROPHONE}<path d="M4 4l16 16"/>` : MICROPHONE));
       if (value) this.loudness = 0;
       if (value) this.isHesitating = false;
     },
+    // Fast mode costs double, so it starts off every time you open a studio.
+    get isFast() { return bar.classList.contains("fast"); },
+    set isFast(value) {
+      bar.classList.toggle("fast", value);
+      bolt.ariaPressed = value;
+    },
   };
   studio.bar.isDeaf = true;
+  studio.bar.isFast = false;
 
   // `newMood`: "idle" is a dim hint, "hearing" is your words, "thinking" shimmers, "answer" is Jarvis.
   function say(message, newMood, onClick) {
@@ -121,7 +134,8 @@
   // ---------- Typing ----------
 
   bar.addEventListener("click", (event) => {
-    if (event.target === button) return studio.bar.onMicrophone();
+    if (event.target === microphone) return studio.bar.onMicrophone();
+    if (event.target === bolt) return void (studio.bar.isFast = !studio.bar.isFast);
     if (whenTextIsClicked) return whenTextIsClicked();
     bar.classList.add("typing");
     input.focus();
