@@ -74,7 +74,10 @@
   async function answer(note = "") {
     clearTimeout(timer);
     if (thought?.isShowing) return waitThen(() => answer(note), 150); // let the last change land first
-    if (/^(undo( that| it)?|go back|take (that|it) back)$/.test(simplify(words).trim())) return undo();
+    // These are quick enough to do without asking Claude.
+    const command = simplify(words).trim();
+    if (/^(undo( that| it)?|go back|take (that|it) back)$/.test(command)) return undo();
+    if (/^(turn )?(fast mode (on|off)|(on|off) fast mode)$/.test(command)) return switchFast(command.includes("on"));
 
     const mine = (thought = { isShowing: false, note, cancel: () => forget(mine) });
     if (note !== LOOK) bar.say(words || "Fixing that", "thinking"); // the second look happens quietly
@@ -190,6 +193,14 @@
     if (worked) turns.push({ words: said, live: changes.names(), reply: "<turn>answer</turn><say>Undone.</say>" });
     bar.say(worked ? "Undone" : "There's nothing to undo", "answer");
     setTimeout(() => bar.fade(HINT, "Undone"), 2500);
+  }
+
+  function switchFast(isOn) {
+    moveOn();
+    bar.isFast = isOn;
+    const message = isOn ? "Fast mode on" : "Fast mode off";
+    bar.say(message, "answer");
+    setTimeout(() => bar.fade(HINT, message), 2500);
   }
 
   // Everything said so far is dealt with. Whatever comes next is new.

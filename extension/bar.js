@@ -117,6 +117,7 @@
     },
   };
   studio.bar.isDeaf = true;
+  bar.classList.remove("deaf"); // the orb arrives in color. talk.js turns it gray if the microphone is off.
   studio.bar.isFast = false;
 
   // `newMood`: "idle" is a dim hint, "hearing" is your words, "thinking" shimmers, "answer" is Jarvis.

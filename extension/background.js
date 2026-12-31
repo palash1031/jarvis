@@ -15,18 +15,14 @@ async function pullWebsite(tab) {
   if (busyTabs.has(tab.id)) return; // you clicked again before the show finished
   busyTabs.add(tab.id);
   try {
-    const wasOpen = await runInPage(tab, { files: ["studio.js"] });
+    const wasOpen = await runInPage(tab, { files: ["capture.js", "draw.js", "studio.js"] });
 
-    // Do both at once, so the picture and the map show the same moment.
-    const [screenshot, page] = await Promise.all([
-      chrome.tabs.captureVisibleTab(tab.windowId, { format: "jpeg", quality: 95 }),
-      runInPage(tab, { files: ["capture.js"] }),
-    ]);
-    await runInPage(tab, {
-      func: (screenshot, page) => globalThis.jarvis.play(screenshot, page),
-      args: [screenshot, page],
-    });
-    await runInPage(tab, { files: ["describe.js", "changes.js", "bar.js", "talk.js"] });
+    // The orb arrives when the lines start turning into the real page. talk.js waits for the end,
+    // because it looks at the page as soon as you speak, and shouldn't catch it half finished.
+    const show = runInPage(tab, { func: () => globalThis.jarvis.play() });
+    await runInPage(tab, { func: () => globalThis.jarvis.filling });
+    await Promise.all([show, runInPage(tab, { files: ["describe.js", "changes.js", "bar.js"] })]);
+    await runInPage(tab, { files: ["talk.js"] });
     await chrome.action.setBadgeText({ tabId: tab.id, text: "ON" });
 
     // This tab is the studio now, so keep an untouched original next door.
