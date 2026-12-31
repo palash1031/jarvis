@@ -37,7 +37,8 @@
 
   // ---------- 1. Hearing ----------
 
-  function hear(transcript) {
+  // `ago` is how long ago you said it. That can be a while, if you asked while the studio was opening.
+  function hear(transcript, ago) {
     const all = transcript.replace(FILLERS, "").split(/\s+/).filter(Boolean);
     heardCount = all.length;
     const fresh = all.slice(answeredCount).join(" ");
@@ -45,7 +46,7 @@
     words = fresh;
     if (!words) return;
 
-    lastWordAt = performance.now();
+    lastWordAt = performance.now() - ago;
     if (thought && !thought.isShowing) thought.cancel(); // you weren't done, so he forgets that answer
     bar.say(words, "hearing");
     if (!picture || performance.now() - picture.takenAt > 4000) takePicture();
@@ -236,8 +237,8 @@
     if (ears !== mine) return;
     heardCount = answeredCount = 0;
     mine.phone = chrome.runtime.connect({ name: "ears" });
-    mine.phone.onMessage.addListener(({ words, loudness, isVoice, problem }) => {
-      if (words !== undefined) hear(words);
+    mine.phone.onMessage.addListener(({ words, ago, loudness, isVoice, problem }) => {
+      if (words !== undefined) hear(words, ago);
       if (loudness !== undefined) {
         bar.isDeaf = false;
         bar.loudness = loudness;

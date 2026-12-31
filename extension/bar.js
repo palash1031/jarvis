@@ -1,7 +1,7 @@
 // The bar: the dark pill at the bottom. It shows what Jarvis hears and says, lets you type
 // instead of talk, and draws the boxes around whatever is about to change.
 (() => {
-  const studio = globalThis.jarvis;
+  const studio = (globalThis.jarvis ??= { isOpen: false });
   if (studio.bar) return; // already set up on this page
 
   const STYLES = `
@@ -44,6 +44,8 @@
     .hesitating .dots { width: 23px; margin-left: 0; opacity: 1; }
     .hesitating.idle .words { width: 0 !important; margin-right: -12px; } /* the hint makes room for them */
     .typing .dots { display: none; }
+    .visiting { pointer-events: none; padding-right: 20px; } /* there's no studio yet, so nothing to type or switch */
+    .visiting button { display: none; }
 
     input { display: none; width: 340px; max-width: calc(100vw - 190px); height: 22px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
     input::placeholder { color: rgb(255 255 255 / 0.45); }
@@ -76,7 +78,7 @@
   root.adoptedStyleSheets = [sheet];
 
   const locks = make("div", root);
-  const bar = make("div", root, { className: "bar idle", role: "region", ariaLabel: "Jarvis" });
+  const bar = make("div", root, { className: `bar idle${studio.isOpen ? "" : " visiting"}`, role: "region", ariaLabel: "Jarvis" });
   const orb = make("div", bar, { className: "orb" });
   const words = make("div", bar, { className: "words", ariaLive: "polite" });
   const text = make("p", words);
@@ -94,7 +96,7 @@
   let unlock = () => {};
 
   studio.bar = {
-    say, lockOn,
+    say, lockOn, visit,
     // Go back to the hint, unless something newer is showing by now.
     fade: (hint, message) => mood === "answer" && text.textContent === message && say(hint, "idle"),
     letGo: () => unlock(),
@@ -125,11 +127,34 @@
     const isSwitching = newMood !== mood && !(mood === "hearing" && newMood === "thinking");
     bar.classList.remove(mood);
     bar.classList.add((mood = newMood));
+    bar.classList.toggle("visiting", !studio.isOpen);
     whenTextIsClicked = onClick;
     text.textContent = message;
     text.classList.toggle("new", isSwitching);
-    words.style.width = `${Math.ceil(text.getBoundingClientRect().width)}px`;
+    words.style.width = `${text.offsetWidth + 1}px`; // its real size, even while the bar is still growing in
     words.style.height = `${Math.min(66, text.offsetHeight)}px`; // three lines at most, newest at the bottom
+  }
+
+  // ---------- When you call him on a page that isn't a studio yet ----------
+
+  let visiting; // the next thing to do during a visit
+  function visit(said, wantsStudio, time) {
+    if (studio.isOpen) return;
+    clearTimeout(visiting);
+    const hint = 'Say "pull this in", or what to change';
+    if (wantsStudio) return say("Pulling it in", "thinking");
+    say(said || hint, said ? "hearing" : "idle");
+    visiting = setTimeout(() => {
+      if (!studio.isOpen) say(hint, "idle"); // he heard you, but it wasn't something he can do
+      visiting = setTimeout(leave, time - 2000);
+    }, 2000);
+  }
+
+  async function leave() {
+    if (studio.isOpen) return; // it became a studio, so he stays
+    studio.bar = undefined;
+    await bar.animate({ opacity: 0, translate: "-50% 40px", scale: 0.9 }, { duration: 280, easing: "ease-in", fill: "forwards" }).finished;
+    host.remove();
   }
 
   // ---------- Typing ----------

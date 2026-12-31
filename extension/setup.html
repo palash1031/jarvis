@@ -11,18 +11,21 @@
   li { display: grid; grid-template-columns: 24px 1fr auto; gap: 14px; align-items: center; padding: 16px 18px; border-radius: 18px; background: #17181d; }
   li::before { content: ""; width: 22px; height: 22px; box-sizing: border-box; border: 2px solid #4a4b52; border-radius: 50%; transition: 300ms; }
   li.done::before { content: "✓"; display: grid; place-items: center; border-color: #34c759; background: #34c759; color: #06210d; font: 700 13px system-ui; }
-  li.done button { visibility: hidden; }
+  li.done:not(#name) button { visibility: hidden; }
   strong { display: block; font-weight: 600; }
   span { color: #a1a1a8; font-size: 14px; }
   code { color: #d6e6ff; font: 13px ui-monospace, monospace; }
   button { padding: 8px 16px; border: 0; border-radius: 999px; background: #4aa3ff; color: #04111f; font: 600 14px system-ui; cursor: pointer; }
+  button:disabled { opacity: 0.35; cursor: default; }
+  li.done button { background: #2b2d34; color: inherit; }
 </style>
 <main>
   <h1>Set up Jarvis</h1>
   <p>Each one turns green when it's ready.</p>
   <ol>
-    <li id="microphone"><div><strong>Microphone</strong><span>So he can hear you. Only on while a studio is on screen.</span></div><button>Turn on</button></li>
+    <li id="microphone"><div><strong>Microphone</strong><span>So he can hear you. Only on while a studio is on screen, unless you turn on his name below.</span></div><button>Turn on</button></li>
     <li id="hearing"><div><strong>Fast hearing</strong><span>Turns your voice into words on this computer. Quicker, and private. Without it, Google does it.</span></div><button>Download</button></li>
+    <li id="name"><div><strong>Answer to his name</strong><span>Say “Jarvis, pull this into my studio” or “Jarvis, make this dark” on any website. The microphone stays on while you're using Chrome, but until a studio is open, nothing it hears leaves this computer. Chrome will ask for access to all websites. Needs the two above.</span></div><button>Turn on</button></li>
     <li id="scripts"><div><strong>Allow user scripts</strong><span>Lets him build things that move and react. Switch it on in the page that opens.</span></div><button>Open</button></li>
     <li id="brain"><div><strong>The brain</strong><span>In the brain folder, run <code>npm start</code></span></div></li>
   </ol>

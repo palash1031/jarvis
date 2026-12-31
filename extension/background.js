@@ -1,6 +1,9 @@
-// The switchboard: opens the studio when the icon is clicked, then does the jobs
+// The switchboard: opens the studio when you click the icon or call Jarvis, then does the jobs
 // that Chrome doesn't let code inside a website do by itself.
 const BRAIN = "http://127.0.0.1:4141";
+// Chrome only lets us into a website when you click the icon. Coming when you call takes this permission,
+// so having it is also what "answer to his name" being on means. The setup page asks for it.
+const EVERY_WEBSITE = { origins: ["<all_urls>"] };
 
 chrome.action.onClicked.addListener(pullWebsite);
 chrome.runtime.onInstalled.addListener(() => {
@@ -11,8 +14,9 @@ chrome.runtime.onInstalled.addListener(() => {
 
 const busyTabs = new Set(); // tabs where the show is playing right now
 
+// Says whether it worked.
 async function pullWebsite(tab) {
-  if (busyTabs.has(tab.id)) return; // you clicked again before the show finished
+  if (busyTabs.has(tab.id)) return true; // you clicked again before the show finished
   busyTabs.add(tab.id);
   try {
     const wasOpen = await runInPage(tab, { files: ["capture.js", "draw.js", "studio.js"] });
@@ -27,12 +31,15 @@ async function pullWebsite(tab) {
 
     // This tab is the studio now, so keep an untouched original next door.
     if (!wasOpen) await chrome.tabs.create({ url: tab.url, index: tab.index + 1, active: false });
+    return true;
   } catch (error) {
     console.error("Jarvis couldn't pull this page:", error);
     chrome.action.setBadgeText({ tabId: tab.id, text: "!" });
     chrome.action.setTitle({ tabId: tab.id, title: "Jarvis can't pull this page" });
+    return false;
   } finally {
     busyTabs.delete(tab.id);
+    standGuard();
   }
 }
 
@@ -42,9 +49,50 @@ async function runInPage(tab, code) {
   return result;
 }
 
-// ---------- Jobs the studio asks for ----------
+// ---------- Coming when you call ----------
+
+// He waits for his name while Chrome is the app you're using. Not in a studio, because there
+// he hears everything already, and the microphone button in the bar has to mean what it says.
+async function standGuard() {
+  const isAllowed = await chrome.permissions.contains(EVERY_WEBSITE);
+  const tab = isAllowed && (await tabInFront());
+  const isStudio = tab && (await runInPage(tab, { func: () => globalThis.jarvis?.isOpen, injectImmediately: true }).catch(() => false));
+  const isOn = Boolean(tab && !isStudio);
+  if (!isOn && !(await chrome.offscreen.hasDocument())) return;
+  await openEars(); // if they were just opened, this waits until they're ready
+  await chrome.runtime.sendMessage({ job: "guard", isOn, isAllowed });
+}
+
+// Anything that can change the answer: starting up, the permission, another window or app, another tab, another page.
+for (const event of [
+  chrome.runtime.onInstalled, chrome.runtime.onStartup, chrome.permissions.onAdded, chrome.permissions.onRemoved,
+  chrome.windows.onFocusChanged, chrome.tabs.onActivated,
+]) event.addListener(() => standGuard());
+chrome.tabs.onUpdated.addListener((id, { status }) => status && standGuard());
+
+async function tabInFront() {
+  const window = await chrome.windows.getLastFocused({ populate: true }).catch(() => undefined);
+  return window?.focused ? window.tabs.find((tab) => tab.active) : undefined;
+}
+
+// The ears heard his name. Show the bar with what you're saying, and open the studio once you've asked for it.
+async function answerCall({ said, wantsStudio = false, time }) {
+  const tab = await tabInFront();
+  if (!tab) return false;
+  try {
+    await runInPage(tab, { files: ["bar.js"] });
+    await runInPage(tab, { func: (...call) => globalThis.jarvis.bar?.visit(...call), args: [said, wantsStudio, time] });
+  } catch {
+    // Chrome's own pages don't let us in. If you asked for the studio, the icon will say so.
+  }
+  return wantsStudio && pullWebsite(tab);
+}
+
+// ---------- Jobs the studio and the ears ask for ----------
 
 const JOBS = {
+  answerCall: (_, call) => answerCall(call),
+  standGuard,
   openEars,
   openSetup,
   takePicture: ({ tab }) => takePicture(tab),
@@ -58,9 +106,12 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 });
 
 // The ears live in a hidden page, because many websites forbid using a microphone on them.
+let openingEars; // Chrome allows only one hidden page, so two calls at once have to share it
 async function openEars() {
-  if (await chrome.offscreen.hasDocument()) return;
-  await chrome.offscreen.createDocument({ url: "ears.html", reasons: ["USER_MEDIA"], justification: "Hear what you ask Jarvis to change" });
+  if (await chrome.offscreen.hasDocument()) return openingEars;
+  openingEars ??= chrome.offscreen.createDocument({ url: "ears.html", reasons: ["USER_MEDIA"], justification: "Hear what you ask Jarvis to change" })
+    .finally(() => (openingEars = undefined));
+  return openingEars;
 }
 
 function openSetup() {

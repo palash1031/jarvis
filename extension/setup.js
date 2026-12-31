@@ -1,5 +1,5 @@
 // The setup page: checks the things Jarvis needs, over and over.
-const steps = Object.fromEntries(["microphone", "hearing", "scripts", "brain"].map((id) => [id, document.getElementById(id)]));
+const steps = Object.fromEntries(["microphone", "hearing", "name", "scripts", "brain"].map((id) => [id, document.getElementById(id)]));
 
 steps.microphone.querySelector("button").onclick = async () => {
   const microphone = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => undefined);
@@ -15,6 +15,13 @@ steps.hearing.querySelector("button").onclick = async () => {
   note.textContent = worked ? "Your voice stays on this computer." : "Chrome couldn't download it for your language. That's okay, he'll use Google's.";
   check();
 };
+// Having this permission is what turns it on. background.js notices when it comes or goes.
+const everyWebsite = { origins: ["<all_urls>"] };
+steps.name.querySelector("button").onclick = async () => {
+  const isOn = await chrome.permissions.contains(everyWebsite);
+  await (isOn ? chrome.permissions.remove(everyWebsite) : chrome.permissions.request(everyWebsite));
+  check();
+};
 steps.scripts.querySelector("button").onclick = () => chrome.tabs.create({ url: `chrome://extensions/?id=${chrome.runtime.id}` });
 
 async function check() {
@@ -22,6 +29,13 @@ async function check() {
   steps.microphone.classList.toggle("done", state === "granted");
   steps.hearing.classList.toggle("done", (await SpeechRecognition.available(onThisComputer)) === "available");
   steps.scripts.classList.toggle("done", Boolean(chrome.userScripts));
+
+  const answersToName = await chrome.permissions.contains(everyWebsite);
+  const canHearName = ["microphone", "hearing"].every((id) => steps[id].classList.contains("done"));
+  const button = steps.name.querySelector("button");
+  steps.name.classList.toggle("done", answersToName && canHearName);
+  button.textContent = answersToName ? "Turn off" : "Turn on";
+  button.disabled = !answersToName && !canHearName;
 
   if (steps.brain.classList.contains("done")) return;
   const answer = await fetch("http://127.0.0.1:4141").then((response) => response.text(), () => "");
