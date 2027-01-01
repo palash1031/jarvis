@@ -42,9 +42,9 @@
     const all = transcript.replace(FILLERS, "").split(/\s+/).filter(Boolean);
     heardCount = all.length;
     const fresh = all.slice(answeredCount).join(" ");
+    if (!fresh) return; // nothing new, and it mustn't wipe out something you typed
     if (simplify(fresh) === simplify(words)) return; // the same words again, now with punctuation
     words = fresh;
-    if (!words) return;
 
     lastWordAt = performance.now() - ago;
     if (thought && !thought.isShowing) thought.cancel(); // you weren't done, so he forgets that answer
@@ -78,6 +78,8 @@
     // These are quick enough to do without asking Claude.
     const command = simplify(words).trim();
     if (/^(undo( that| it)?|go back|take (that|it) back)$/.test(command)) return undo();
+    const kind = studio.share.whichKind(command, bar.isAsking);
+    if (kind) return share(kind);
     if (/^(turn )?(fast mode (on|off)|(on|off) fast mode)$/.test(command)) return switchFast(command.includes("on"));
 
     const mine = (thought = { isShowing: false, note, cancel: () => forget(mine) });
@@ -172,6 +174,7 @@
     if (problems && !isRetry) return answer(`${FIX} ${problems} Send the corrected change under the same name.`);
     if (problems) return bar.say("I couldn't get that one to work. Try saying it another way?", "answer");
     if (words) return; // you're already asking for the next thing
+    if (/^(design|handoff)$/.test(reply.share)) return share(reply.share);
     if (LOOKS_TWICE && reply.changes.length && !isRetry) waitThen(() => answer(LOOK), 1400); // once it has settled
     setTimeout(() => bar.fade(HINT, mine.said), 5000);
   }
@@ -204,6 +207,31 @@
     setTimeout(() => bar.fade(HINT, message), 2500);
   }
 
+  // Makes a file of what you made and puts it in your Downloads. You can go on talking in the meantime.
+  let isSharing = false;
+  async function share(kind) {
+    moveOn();
+    if (isSharing) return;
+    if (!changes.names().length) return bar.say("Change something first, then I can share it", "answer");
+    if (kind === "ask") return bar.askHowToShare(HINT);
+
+    isSharing = true;
+    const showProgress = (message) => words || thought || bar.say(message, "thinking");
+    bar.say(kind === "design" ? "Packing up the design" : "Writing the handoff", "thinking");
+    try {
+      const file = await studio.share[kind](turns.map(({ words, reply }) => ({ words, ...readReply(reply) })), bar.isFast, showProgress);
+      const message = "It's in your Downloads. Click to see it";
+      if (words || thought) return; // you've moved on, and Chrome shows the file too
+      bar.say(message, "answer", () => chrome.runtime.sendMessage({ job: "showFile", id: file }));
+      setTimeout(() => bar.fade(HINT, message), 10000);
+    } catch (error) {
+      console.warn("Jarvis couldn't share this:", error);
+      bar.say(kind === "design" ? "I couldn't pack this page up" : error.message, "answer");
+    } finally {
+      isSharing = false;
+    }
+  }
+
   // Everything said so far is dealt with. Whatever comes next is new.
   function moveOn() {
     answeredCount = heardCount;
@@ -220,7 +248,7 @@
       js: find("js", inside) ?? "",
     }));
     const removed = [...text.matchAll(/<remove name="([^"]+)"\s*\/?>/g)].map(([, name]) => name);
-    return { turn: find("turn"), target: find("target"), say: find("say"), error: find("error"), changes, removed };
+    return { turn: find("turn"), target: find("target"), say: find("say"), error: find("error"), share: find("share"), changes, removed };
   }
 
   // ---------- The microphone and the bar ----------
@@ -276,6 +304,7 @@
     else if (wantsMicrophone) openEars();
     else closeEars();
   };
+  bar.onShare = share;
   bar.onTyping = (isTyping) => (isTyping ? closeEars() : openEars());
   bar.onType = (typed) => {
     if (thought && !thought.isShowing) thought.cancel();

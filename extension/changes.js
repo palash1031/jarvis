@@ -10,6 +10,10 @@
 
   studio.changes = {
     names: () => [...live.keys()],
+    list: () => [...live].map(([name, change]) => ({ name, ...change })), // for sharing, oldest first
+    selectorsIn,
+    isOurs: (sheet) => [...sheets.values()].includes(sheet),
+    fades,
     remember: () => past.push(new Map(live)),
     draft,
     dropDraft,
@@ -88,10 +92,27 @@
     return finished;
   }
 
-  // Parts like ":hover" aren't true right now, so leave them out when checking.
   function touchesSomething(sheet) {
-    const selectors = listRules(sheet).map((rule) => rule.selectorText.replace(/::?[a-z-]+(\([^()]*\))?/gi, "") || "*");
-    return selectors.some((selector) => studio.findAll(selector).length > 0);
+    return selectorsOf(sheet).some((selector) => studio.findAll(selector).length > 0);
+  }
+
+  // Parts like ":hover" aren't true right now, so leave them out when checking.
+  function selectorsOf(sheet) {
+    const all = listRules(sheet).map((rule) => rule.selectorText.replace(/(?<!\\)::?(?!root)[a-z-]+(\([^()]*\))?/gi, "")).join(",");
+    return [...new Set(all.split(/,(?![^[(]*[\])])/).map((selector) => selector.trim() || "*"))]; // "h1, h2" is two of them
+  }
+
+  // Whether a change decides how see-through this element is.
+  function fades(element) {
+    const rules = [...sheets.values()].flatMap(listRules).filter(({ style }) => style.opacity || style.animationName);
+    return rules.some(({ selectorText }) => element.matches(selectorText));
+  }
+
+  // Everything on the page that a change points at, in its CSS and in its JavaScript.
+  function selectorsIn(name) {
+    const { js } = live.get(name);
+    const lookups = js.matchAll(/(?:querySelector(?:All)?|closest|matches)\(\s*(["'`])(.*?)\1/g);
+    return [...new Set([...selectorsOf(sheetFor(name)), ...Array.from(lookups, ([, , selector]) => selector)])];
   }
 
   function listRules({ cssRules }) {

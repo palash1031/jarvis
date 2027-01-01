@@ -12,6 +12,7 @@ const EFFORT = "low"; // how long Claude thinks first: low, medium, high (low is
 // Goes after what you said. Without it, big requests start with up to 10 seconds of silent thinking.
 // Set it to "" to feel the difference.
 const HURRY = "Answer directly without deliberating.";
+const HANDOFF_EFFORT = "medium"; // for writing a handoff. Nobody is watching the page change, so he can think a bit longer.
 const PRICES = { input: 4, cacheWrite: 5, cacheRead: 0.2, output: 20 }; // dollars per million tokens, doubled when fast
 
 const claude = new Anthropic();
@@ -22,6 +23,7 @@ const server = createServer(async (request, response) => {
   const isExtension = request.headers.origin?.startsWith("chrome-extension://");
   if (request.method !== "GET" && !isExtension) return response.writeHead(403).end();
   response.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+  response.flushHeaders(); // pick up right away, because Chrome hangs up if it hears nothing for too long
 
   try {
     if (request.method === "GET") {
@@ -42,14 +44,19 @@ async function answer(conversation, response, mode = conversation.isFast ? FAST 
   const startedAt = performance.now();
   const seconds = () => ((performance.now() - startedAt) / 1000).toFixed(1) + "s";
   let firstWordAt;
+  // A handoff is one question with its own rules. Everything else is a conversation.
+  const { handoff } = conversation;
+  const job = handoff
+    ? { name: "Handoff", rules: "handoff-prompt.md", effort: HANDOFF_EFFORT, messages: [{ role: "user", content: toHandoff(handoff) }] }
+    : { name: `"${conversation.turns.at(-1).words}"`, rules: "prompt.md", effort: EFFORT, messages: toMessages(conversation) };
 
   const stream = claude.beta.messages.stream({
     ...mode,
     max_tokens: 64000,
-    output_config: { effort: EFFORT },
-    // Read fresh every time, so you can edit prompt.md and just try again.
-    system: [{ type: "text", text: await readFile(new URL("prompt.md", import.meta.url), "utf8"), cache_control: { type: "ephemeral" } }],
-    messages: toMessages(conversation),
+    output_config: { effort: job.effort },
+    // Read fresh every time, so you can edit prompt.md or handoff-prompt.md and just try again.
+    system: [{ type: "text", text: await readFile(new URL(job.rules, import.meta.url), "utf8"), cache_control: { type: "ephemeral" } }],
+    messages: job.messages,
     // If Claude's safety check wrongly declines, a second model answers instead.
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default",
@@ -63,7 +70,7 @@ async function answer(conversation, response, mode = conversation.isFast ? FAST 
   try {
     const { usage, stop_reason } = await stream.finalMessage();
     if (stop_reason === "refusal") response.write("<error>I can't help with that one.</error>");
-    console.log(`"${conversation.turns.at(-1).words}"  first word ${firstWordAt}, done ${seconds()}, ${cost(usage)}${usage.speed === "fast" ? " (fast)" : ""}`);
+    console.log(`${job.name}  first word ${firstWordAt}, done ${seconds()}, ${cost(usage)}${usage.speed === "fast" ? " (fast)" : ""}`);
   } catch (error) {
     if (mode === NORMAL || firstWordAt || response.destroyed) throw error;
     console.log(`Fast mode didn't work, so I'm using normal speed. ${error.message}`);
@@ -85,6 +92,11 @@ function toMessages({ turns, picture }) {
     if (!isLatest) messages.push({ role: "assistant", content: reply });
     return messages;
   });
+}
+
+function toHandoff({ brief, picture }) {
+  const image = picture && { type: "image", source: { type: "base64", media_type: "image/jpeg", data: picture } };
+  return [image, { type: "text", text: brief }].filter(Boolean);
 }
 
 function explain(error) {

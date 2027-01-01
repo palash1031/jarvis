@@ -25,7 +25,7 @@ async function pullWebsite(tab) {
     // because it looks at the page as soon as you speak, and shouldn't catch it half finished.
     const show = runInPage(tab, { func: () => globalThis.jarvis.play() });
     await runInPage(tab, { func: () => globalThis.jarvis.filling });
-    await Promise.all([show, runInPage(tab, { files: ["describe.js", "changes.js", "bar.js"] })]);
+    await Promise.all([show, runInPage(tab, { files: ["describe.js", "changes.js", "copy.js", "share.js", "bar.js"] })]);
     await runInPage(tab, { files: ["talk.js"] });
     await chrome.action.setBadgeText({ tabId: tab.id, text: "ON" });
 
@@ -97,6 +97,10 @@ const JOBS = {
   openSetup,
   takePicture: ({ tab }) => takePicture(tab),
   runCode: ({ tab }, { name, code }) => runCode(tab, name, code),
+  stepAside: ({ tab }, { scripts }) => stepAside(tab, scripts),
+  download: (_, { address }) => download(address),
+  save: (_, { name, type, text }) => save(name, type, text),
+  showFile: (_, { id }) => chrome.downloads.show(id),
 };
 
 chrome.runtime.onMessage.addListener((message, sender, reply) => {
@@ -141,6 +145,26 @@ async function runCode(tab, name, code) {
   return { problem: result };
 }
 
+// Takes all the AI's code off the page, lets copy.js copy what's underneath, and puts the code back.
+// It happens in one go, and the screen only updates in between things, so nobody sees it.
+async function stepAside(tab, scripts) {
+  if (!chrome.userScripts) return;
+  await chrome.userScripts.execute({
+    target: { tabId: tab.id },
+    js: [{ code: `{
+      const startOrStop = ${startOrStop};
+      const scripts = ${JSON.stringify(scripts)};
+      const playing = new Set(document.getAnimations());
+      for (const { name } of scripts.toReversed()) startOrStop(name, "");
+      document.dispatchEvent(new Event("jarvis-copy"));
+      for (const { name, js } of scripts) startOrStop(name, js);
+      for (const animation of document.getAnimations()) { // skip the entrances, because you've seen them already
+        if (!playing.has(animation) && animation.effect.getComputedTiming().endTime !== Infinity) animation.finish();
+      }
+    }` }],
+  });
+}
+
 // This one runs inside the page. Empty code means "only take the old version away".
 function startOrStop(name, code) {
   const allUndos = (globalThis.jarvisUndos ??= {});
@@ -155,6 +179,22 @@ function startOrStop(name, code) {
   }
 }
 
+// ---------- Sharing ----------
+
+// Puts a file in your Downloads folder. Returns its number, so it can be shown later.
+async function save(name, type, text) {
+  const address = `data:${type};base64,${new TextEncoder().encode(text).toBase64()}`;
+  return { id: await chrome.downloads.download({ url: address, filename: name }) };
+}
+
+// Fetch something for a page that isn't allowed to. This only works for websites Chrome lets us into.
+async function download(address) {
+  const response = await fetch(address);
+  if (!response.ok) return;
+  const type = response.headers.get("content-type") ?? "application/octet-stream";
+  return `data:${type};base64,${new Uint8Array(await response.arrayBuffer()).toBase64()}`;
+}
+
 // ---------- Talking to the brain ----------
 
 chrome.runtime.onConnect.addListener((port) => {
@@ -163,13 +203,15 @@ chrome.runtime.onConnect.addListener((port) => {
   port.onDisconnect.addListener(() => phone.abort()); // hang up when you keep talking
   port.onMessage.addListener(async (conversation) => {
     let text = "";
+    let response;
     try {
-      const response = await fetch(BRAIN, { method: "POST", body: JSON.stringify(conversation), signal: phone.signal });
+      response = await fetch(BRAIN, { method: "POST", body: JSON.stringify(conversation), signal: phone.signal });
       for await (const piece of response.body.pipeThrough(new TextDecoderStream())) port.postMessage({ text: (text += piece) });
       port.postMessage({ text, isDone: true });
     } catch (error) {
       if (phone.signal.aborted) return;
-      port.postMessage({ text: "<error>My brain isn't running. In the brain folder, run: npm start</error>", isDone: true });
+      const problem = response ? "The connection dropped. Try again." : "My brain isn't running. In the brain folder, run: npm start";
+      port.postMessage({ text: `<error>${problem}</error>`, isDone: true });
     }
   });
 });

@@ -27,7 +27,7 @@
 
     .words { position: relative; overflow: hidden; width: 0; height: 22px; transition: width 380ms var(--spring), height 380ms var(--spring); }
     .hearing .words { transition: width 140ms ease-out, height 140ms ease-out; } /* keep up with you */
-    p { position: absolute; left: 0; bottom: 0; width: max-content; max-width: min(520px, 100vw - 190px); overflow-wrap: anywhere; }
+    p { position: absolute; left: 0; bottom: 0; width: max-content; max-width: min(520px, 100vw - 236px); overflow-wrap: anywhere; }
     p.new { animation: appear 320ms ease-out; }
     @keyframes appear { from { opacity: 0; filter: blur(6px); translate: 0 6px; } }
     .idle p { color: rgb(255 255 255 / 0.55); }
@@ -47,7 +47,7 @@
     .visiting { pointer-events: none; padding-right: 20px; } /* there's no studio yet, so nothing to type or switch */
     .visiting button { display: none; }
 
-    input { display: none; width: 340px; max-width: calc(100vw - 190px); height: 22px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
+    input { display: none; width: 340px; max-width: calc(100vw - 236px); height: 22px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; letter-spacing: inherit; }
     input::placeholder { color: rgb(255 255 255 / 0.45); }
     .typing input { display: block; }
     .typing .words { display: none; }
@@ -61,12 +61,25 @@
     .bolt:active { scale: 0.85; }
     .fast .bolt { color: #1c1600; background: #ffd60a; box-shadow: 0 0 18px rgb(255 214 10 / 0.5); } /* lit up, so you never forget it's on */
 
+    .share { margin-right: -6px; }
+    .menu { position: absolute; left: 50%; translate: -50% 0; pointer-events: auto; display: grid; width: min(330px, 100vw - 32px); padding: 6px; border-radius: 22px;
+      color: #f5f5f7; font: 500 15px/20px -apple-system, "SF Pro Text", "Inter", system-ui, sans-serif; letter-spacing: -0.01em;
+      background: rgb(22 22 26 / 0.86); backdrop-filter: blur(28px) saturate(1.8);
+      box-shadow: inset 0 0 0 0.5px rgb(255 255 255 / 0.2), 0 0 0 0.5px rgb(0 0 0 / 0.5), 0 18px 50px rgb(0 0 0 / 0.35);
+      transform-origin: 50% 100%; animation: open 260ms cubic-bezier(0.3, 1.35, 0.4, 1) backwards; }
+    @keyframes open { from { opacity: 0; scale: 0.94; translate: -50% 8px; } }
+    .menu button { display: block; place-items: normal; width: auto; height: auto; padding: 10px 12px; border-radius: 16px; background: none; font: inherit; letter-spacing: inherit; text-align: left; }
+    .menu button::before { display: none; }
+    .menu button:hover { background: rgb(255 255 255 / 0.12); }
+    .menu span { display: block; color: rgb(255 255 255 / 0.6); font-size: 13px; line-height: 18px; }
+
     .lock { position: absolute; left: 0; top: 0; border: 1.5px solid #4aa3ff; background: rgb(74 163 255 / 0.12); }
 
     @media (prefers-reduced-motion: reduce) { *, *::before { animation: none !important; transition: none !important; } }
   `;
   const drawIcon = (shapes) => `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${shapes}</svg>`)}')`;
   const MICROPHONE = '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>';
+  const SHARE = '<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5"/>';
   const BOLT = '<path fill="black" d="M13 3L5 14h6l-1 7 8-11h-6z"/>';
 
   const host = document.createElement("jarvis-layer");
@@ -88,6 +101,8 @@
   const bolt = make("button", bar, { type: "button", className: "bolt", ariaLabel: "Fast mode", title: "Fast mode: quicker answers, double the price" });
   bolt.style.setProperty("--icon", drawIcon(BOLT));
   bolt.addEventListener("mousedown", (event) => event.preventDefault()); // so it doesn't wipe what you're typing
+  const share = make("button", bar, { type: "button", className: "share", ariaLabel: "Share", title: "Share what you made" });
+  share.style.setProperty("--icon", drawIcon(SHARE));
   const microphone = make("button", bar, { type: "button" });
   document.documentElement.append(host);
 
@@ -96,12 +111,13 @@
   let unlock = () => {};
 
   studio.bar = {
-    say, lockOn, visit,
+    say, lockOn, visit, askHowToShare,
+    get isAsking() { return menu !== undefined; },
     // Go back to the hint, unless something newer is showing by now.
     fade: (hint, message) => mood === "answer" && text.textContent === message && say(hint, "idle"),
     letGo: () => unlock(),
     // talk.js fills these in.
-    onType() {}, onTyping() {}, onMicrophone() {},
+    onType() {}, onTyping() {}, onMicrophone() {}, onShare() {},
     set loudness(value) { orb.style.setProperty("--loudness", value.toFixed(2)); },
     set isHesitating(value) { bar.classList.toggle("hesitating", value); },
     set isDeaf(value) {
@@ -124,6 +140,7 @@
 
   // `newMood`: "idle" is a dim hint, "hearing" is your words, "thinking" shimmers, "answer" is Jarvis.
   function say(message, newMood, onClick) {
+    if (newMood === "thinking") closeMenu();
     const isSwitching = newMood !== mood && !(mood === "hearing" && newMood === "thinking");
     bar.classList.remove(mood);
     bar.classList.add((mood = newMood));
@@ -157,9 +174,43 @@
     host.remove();
   }
 
+  // ---------- Choosing how to share ----------
+
+  const WHICH = "The design, or a handoff?";
+  let menu;
+  function askHowToShare(hint) {
+    closeMenu();
+    say(WHICH, "answer");
+    menu = make("div", root, { className: "menu", role: "group", ariaLabel: "Share" });
+    menu.hint = hint;
+    menu.style.bottom = `${innerHeight - bar.getBoundingClientRect().top + 10}px`;
+    for (const [kind, title, about] of [
+      ["design", "The design", "A page anyone can open, with before and after"],
+      ["handoff", "A handoff for Claude Code", "Tells it how to build this into the real site"],
+    ]) {
+      const choice = make("button", menu, { type: "button", textContent: title });
+      make("span", choice, { textContent: about });
+      choice.addEventListener("click", () => studio.bar.onShare(kind));
+    }
+    menu.firstChild.focus({ focusVisible: false });
+  }
+
+  function closeMenu() {
+    if (!menu) return;
+    const { hint } = menu;
+    menu.remove();
+    menu = undefined;
+    studio.bar.fade(hint, WHICH);
+  }
+
+  addEventListener("pointerdown", (event) => event.composedPath().includes(host) || closeMenu(), { capture: true });
+  root.addEventListener("keydown", (event) => event.key === "Escape" && closeMenu());
+
   // ---------- Typing ----------
 
   bar.addEventListener("click", (event) => {
+    if (event.target === share) return menu ? closeMenu() : studio.bar.onShare("ask");
+    closeMenu();
     if (event.target === microphone) return studio.bar.onMicrophone();
     if (event.target === bolt) return void (studio.bar.isFast = !studio.bar.isFast);
     if (whenTextIsClicked) return whenTextIsClicked();

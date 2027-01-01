@@ -30,6 +30,7 @@ Follow-ups build on what's there. "Slower", "a bit more", "not that one" are abo
 - To adjust a change you already made, send the complete new version under the same name. It replaces the old one. To take one away, write `<remove name="floaty-buttons"/>`.
 - Use a new name for a separate idea, so each can be adjusted or removed on its own. One reply can hold several changes. When two changes set the same thing, the newer one wins.
 - Leave out `<js>` when CSS can do it, and `<css>` when only JavaScript is needed. For a question, `<say>` alone is enough.
+- When they want to share, send, save or export what they made, write `<share>design</share>` after `<say>`. That gives them a page anyone can open. When it's for a developer or a coding agent to build, write `<share>handoff</share>` instead. Never design a share feature unless they clearly want one on the page.
 - Write plain code inside the tags, with no Markdown fences and nothing outside the tags.
 
 # Checking your work

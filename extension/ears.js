@@ -6,6 +6,7 @@
 const EXPECTED_WORDS = [
   "Jarvis", "studio", "navbar", "hero section", "footer", "sidebar", "sign in button", "headline", "card", "bento grid", "marquee",
   "hover", "hovers", "floaty", "glow", "gradient", "drop shadow", "blur", "liquid glass", "aurora", "parallax", "dark mode", "theme",
+  "share this", "handoff", "Claude Code",
 ];
 
 // His name, and the ways Chrome might misspell it.
