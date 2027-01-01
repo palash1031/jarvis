@@ -1,5 +1,5 @@
 // The setup page: checks the things Jarvis needs, over and over.
-const steps = Object.fromEntries(["microphone", "hearing", "name", "scripts", "brain"].map((id) => [id, document.getElementById(id)]));
+const steps = Object.fromEntries(["microphone", "hearing", "name", "scripts", "brain", "account"].map((id) => [id, document.getElementById(id)]));
 
 steps.microphone.querySelector("button").onclick = async () => {
   const microphone = await navigator.mediaDevices.getUserMedia({ audio: true }).catch(() => undefined);
@@ -37,11 +37,79 @@ async function check() {
   button.textContent = answersToName ? "Turn off" : "Turn on";
   button.disabled = !answersToName && !canHearName;
 
-  if (steps.brain.classList.contains("done")) return;
-  const answer = await fetch("http://127.0.0.1:4141").then((response) => response.text(), () => "");
+  if (steps.brain.classList.contains("done") || steps.brain.hidden) return;
+  const answer = await fetch(BRAIN).then((response) => response.text(), () => "");
   steps.brain.classList.toggle("done", answer === "ready");
   if (answer.startsWith("<error>")) steps.brain.querySelector("span").textContent = answer.replace(/<\/?error>/g, "");
+  if (answer === "sign in") { // it isn't your own brain, so it has to know who you are
+    steps.brain.hidden = true;
+    steps.account.hidden = false;
+    show(ask("/account"));
+  }
 }
+
+// ---------- Your account ----------
+
+const [googleButton, signOutButton] = [".google", ".out"].map((name) => steps.account.querySelector(name));
+const codeForm = steps.account.querySelector("form");
+const accountNote = steps.account.querySelector("span");
+
+googleButton.onclick = () => show(signIn());
+signOutButton.onclick = () => show(signOut());
+codeForm.onsubmit = (event) => {
+  event.preventDefault();
+  show(ask("/code", { word: codeForm.querySelector("input").value }).then((account) => {
+    codeForm.reset();
+    return account;
+  }));
+};
+window.onfocus = () => steps.account.classList.contains("in") && show(ask("/account")); // you may have used some credit in the meantime
+
+// Google gives you a code, and the brain trades it for a key. The secret never leaves this page until then,
+// so a stolen code is worth nothing.
+async function signIn() {
+  const secret = spell(crypto.getRandomValues(new Uint8Array(32)));
+  const proof = spell(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))));
+  const { address } = await ask("/sign-in", { proof });
+  const landedOn = await chrome.identity.launchWebAuthFlow({ url: address, interactive: true }).catch(() => undefined); // you closed it
+  const code = landedOn && new URL(landedOn).searchParams.get("code");
+  if (!code) throw new Error("You didn't finish signing in. Try again when you're ready.");
+  const { key, ...account } = await ask("/sign-in", { code, secret });
+  await chrome.storage.local.set({ key });
+  return account;
+}
+
+async function signOut() {
+  await ask("/sign-out").catch(() => {}); // even if the brain is away, this browser forgets you
+  await chrome.storage.local.remove("key");
+  return {};
+}
+
+async function show(account) {
+  googleButton.disabled = true;
+  try {
+    const { email, credit, hadFreeCredit } = await account;
+    steps.account.classList.toggle("in", Boolean(email));
+    steps.account.classList.toggle("done", credit > 0);
+    steps.account.querySelector("strong").textContent = email ?? "Your account";
+    accountNote.textContent = !email ? "Jarvis needs to know whose credit to use. If you're new, you get some for free."
+      : credit > 0 || hadFreeCredit ? `$${credit.toFixed(2)} of credit left. A change costs about 12 cents.`
+      : "This month's free credit has all been given away. Come back next month, or use a code.";
+  } catch (error) {
+    accountNote.textContent = error.message;
+  } finally {
+    googleButton.disabled = false;
+  }
+}
+
+async function ask(path, question = {}) {
+  const response = await askBrain(path, question).catch(() => { throw new Error("I can't reach the brain. Try again in a minute."); });
+  const answer = await response.json();
+  if (answer.error) throw new Error(answer.error);
+  return answer;
+}
+
+const spell = (bytes) => bytes.toBase64({ alphabet: "base64url", omitPadding: true });
 
 check();
 setInterval(check, 1500);

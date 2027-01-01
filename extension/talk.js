@@ -113,7 +113,7 @@
       bar.letGo();
       forget(mine);
       moveOn();
-      return bar.say(reply.error, "answer");
+      return sayProblem(reply.error);
     }
     if (reply.turn === "unfinished") {
       forget(mine);
@@ -167,7 +167,7 @@
 
     turns.push({ ...mine.turn, reply: mine.text });
     forget(mine);
-    if (results.some((result) => result?.needsSetup)) return bar.say("I need one more permission for that. Click here.", "answer", openSetup);
+    if (results.some((result) => result?.needsSetup)) return sayProblem("I need one more permission for that. Click here.");
 
     // If something didn't work, let him fix it himself, but only once.
     const problems = results.map((result) => result?.problem).filter(Boolean).join(" ");
@@ -226,7 +226,7 @@
       setTimeout(() => bar.fade(HINT, message), 10000);
     } catch (error) {
       console.warn("Jarvis couldn't share this:", error);
-      bar.say(kind === "design" ? "I couldn't pack this page up" : error.message, "answer");
+      sayProblem(kind === "design" ? "I couldn't pack this page up" : error.message);
     } finally {
       isSharing = false;
     }
@@ -296,6 +296,11 @@
   function openSetup() {
     chrome.runtime.sendMessage({ job: "openSetup" });
     bar.say(HINT, "idle");
+  }
+
+  // If it ends with "Click here.", the setup page is where you solve it.
+  function sayProblem(problem) {
+    bar.say(problem, "answer", problem.endsWith("Click here.") ? openSetup : undefined);
   }
 
   bar.onMicrophone = () => {

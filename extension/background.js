@@ -1,6 +1,7 @@
 // The switchboard: opens the studio when you click the icon or call Jarvis, then does the jobs
 // that Chrome doesn't let code inside a website do by itself.
-const BRAIN = "http://127.0.0.1:4141";
+importScripts("brain.js");
+
 // Chrome only lets us into a website when you click the icon. Coming when you call takes this permission,
 // so having it is also what "answer to his name" being on means. The setup page asks for it.
 const EVERY_WEBSITE = { origins: ["<all_urls>"] };
@@ -205,7 +206,7 @@ chrome.runtime.onConnect.addListener((port) => {
     let text = "";
     let response;
     try {
-      response = await fetch(BRAIN, { method: "POST", body: JSON.stringify(conversation), signal: phone.signal });
+      response = await askBrain("/", conversation, phone.signal);
       for await (const piece of response.body.pipeThrough(new TextDecoderStream())) port.postMessage({ text: (text += piece) });
       port.postMessage({ text, isDone: true });
     } catch (error) {
