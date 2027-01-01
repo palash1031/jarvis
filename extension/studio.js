@@ -1,7 +1,7 @@
 // The studio: turns the page into layers of lines that build a drawing, and then into the real page again.
 // capture.js finds the components, draw.js draws them, and this file moves everything.
 (() => {
-  // Play with these numbers, save, then click the Jarvis icon again to replay. Times are in milliseconds.
+  // Play with these numbers, save, then click the Nara icon again to replay. Times are in milliseconds.
   const FEEL = {
     clearTime: 230, // how fast the real page turns into lines
     liftTime: 480, // how long the layers take to come apart
@@ -24,7 +24,7 @@
   const SPRING = "linear(0, 0.053, 0.178, 0.332, 0.488, 0.63, 0.75, 0.846, 0.917, 0.967, 1, 1.019, 1.029, 1.032, 1.03, 1.026, 1.021, 1.016, 1.012, 1.008, 1.005, 1.003, 1.001, 1, 0.999, 0.999, 1)";
 
   // This file runs on every click, but the studio should only be set up once per page.
-  const studio = (globalThis.jarvis ??= { isOpen: false });
+  const studio = (globalThis.nara ??= { isOpen: false });
   const wasOpen = studio.isOpen;
   if (!wasOpen) stayOnThisPage();
   studio.isOpen = true;
@@ -43,7 +43,7 @@
       setTimeout(filling.resolve, fillAt);
       await isDone;
     } catch (error) {
-      console.warn("Jarvis couldn't play the opening:", error); // it's only a show, so the studio opens anyway
+      console.warn("Nara couldn't play the opening:", error); // it's only a show, so the studio opens anyway
     } finally {
       filling.resolve();
       drawing?.stop();

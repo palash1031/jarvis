@@ -1,4 +1,4 @@
-// Who's using Jarvis, and how much credit they have. Only used when the brain is for everyone ("npm run accounts").
+// Who's using Nara, and how much credit they have. Only used when the brain is for everyone ("npm run accounts").
 // It all lives in one file, accounts.db. Git ignores it, because it has people's email addresses in it.
 import { createHash, randomBytes } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
@@ -177,7 +177,7 @@ export function slowDown(who, mostPerMinute) {
 
 const open = new Map(); // person → how many of their questions are open right now
 
-// Claude has a limit for all of us together, so nobody gets to use it up alone. And until he's done, we only guess what
+// Claude has a limit for all of us together, so nobody gets to use it up alone. And until it's done, we only guess what
 // an answer costs and how much memory it needs. With a few at a time, neither can get out of hand.
 export function letIn(person, response) {
   slowDown(person, 40);

@@ -1,12 +1,12 @@
 // The copier: turns the page into one HTML file that looks the same without the website behind it.
 // It copies the page from before the changes, because the shared file puts those on itself.
 (() => {
-  const studio = globalThis.jarvis;
+  const studio = globalThis.nara;
   studio.copyPage = copyPage;
 
   const LIMIT = 20_000_000; // how much to pack into the file (bytes). After that, pictures stay links to the website.
   // Never copied: code, and things people can't see but wouldn't want to send along.
-  const SKIP = "script,noscript,template,base,meta,object,embed,input[type=hidden],link:not([rel~=stylesheet]),picture > source,jarvis-layer";
+  const SKIP = "script,noscript,template,base,meta,object,embed,input[type=hidden],link:not([rel~=stylesheet]),picture > source,nara-layer";
   // Security settings that only make sense on the original website.
   const FORGET = ["crossorigin", "integrity", "nonce", "ping"];
   const KEEPS_VALUE = "[type=button],[type=submit],[type=reset],[type=checkbox],[type=radio],[type=range],[type=color]";
@@ -28,7 +28,7 @@
     const scripts = studio.changes.list().filter(({ js }) => js);
     if (!scripts.length) return copy();
     let result;
-    document.addEventListener("jarvis-copy", () => (result = copy()), { once: true });
+    document.addEventListener("nara-copy", () => (result = copy()), { once: true });
     await chrome.runtime.sendMessage({ job: "stepAside", scripts });
     return result ?? copy();
   }

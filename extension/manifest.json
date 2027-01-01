@@ -1,6 +1,6 @@
 {
   "manifest_version": 3,
-  "name": "Jarvis",
+  "name": "Nara",
   "version": "0.7.0",
   "description": "Pull any website into the studio, then change it by talking.",
   "minimum_chrome_version": "142",

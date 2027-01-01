@@ -1,4 +1,4 @@
-// The setup page: checks the things Jarvis needs, over and over.
+// The setup page: checks the things Nara needs, over and over.
 const steps = Object.fromEntries(["microphone", "hearing", "name", "scripts", "brain", "account"].map((id) => [id, document.getElementById(id)]));
 
 steps.microphone.querySelector("button").onclick = async () => {
@@ -12,7 +12,7 @@ steps.hearing.querySelector("button").onclick = async () => {
   const note = steps.hearing.querySelector("span");
   note.textContent = "Downloading. This takes about half a minute.";
   const worked = await SpeechRecognition.install(onThisComputer).catch(() => false);
-  note.textContent = worked ? "Your voice stays on this computer." : "Chrome couldn't download it for your language. That's okay, he'll use Google's.";
+  note.textContent = worked ? "Your voice stays on this computer." : "Chrome couldn't download it for your language. That's okay, Nara will use Google's.";
   check();
 };
 // Having this permission is what turns it on. background.js notices when it comes or goes.
@@ -92,7 +92,7 @@ async function show(account) {
     steps.account.classList.toggle("in", Boolean(email));
     steps.account.classList.toggle("done", credit > 0);
     steps.account.querySelector("strong").textContent = email ?? "Your account";
-    accountNote.textContent = !email ? "Jarvis needs to know whose credit to use. If you're new, you get some for free."
+    accountNote.textContent = !email ? "Nara needs to know whose credit to use. If you're new, you get some for free."
       : credit > 0 || hadFreeCredit ? `$${credit.toFixed(2)} of credit left. A change costs about 12 cents.`
       : "This month's free credit has all been given away. Come back next month, or use a code.";
   } catch (error) {

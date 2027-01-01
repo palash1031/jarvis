@@ -1,7 +1,7 @@
 // The draftsman: draws the page as lines, on up to four see-through sheets.
 // It only draws on a layer of its own. The website underneath isn't touched.
 (() => {
-  const studio = globalThis.jarvis;
+  const studio = globalThis.nara;
   studio.drawPage = drawPage;
 
   const HOLLOW_SIZE = 28; // letters this big are drawn as outlines, smaller ones as a dash per word (pixels)
@@ -403,7 +403,7 @@
   // ---------- Our own layer on top of the page ----------
 
   function addHost(theme, paper) {
-    const host = document.createElement("jarvis-layer");
+    const host = document.createElement("nara-layer");
     // "all: initial" and "important" stop the website's own styles from touching our layer.
     host.style.cssText = ["all: initial", "position: fixed", "inset: 0", "overflow: clip", "pointer-events: none", "z-index: 2147483647"]
       .map((rule) => `${rule} !important`).join(";");

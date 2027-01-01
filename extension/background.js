@@ -1,9 +1,9 @@
-// The switchboard: opens the studio when you click the icon or call Jarvis, then does the jobs
+// The switchboard: opens the studio when you click the icon or call Nara, then does the jobs
 // that Chrome doesn't let code inside a website do by itself.
 importScripts("brain.js");
 
 // Chrome only lets us into a website when you click the icon. Coming when you call takes this permission,
-// so having it is also what "answer to his name" being on means. The setup page asks for it.
+// so having it is also what "answer to the name" being on means. The setup page asks for it.
 const EVERY_WEBSITE = { origins: ["<all_urls>"] };
 
 chrome.action.onClicked.addListener(pullWebsite);
@@ -24,8 +24,8 @@ async function pullWebsite(tab) {
 
     // The orb arrives when the lines start turning into the real page. talk.js waits for the end,
     // because it looks at the page as soon as you speak, and shouldn't catch it half finished.
-    const show = runInPage(tab, { func: () => globalThis.jarvis.play() });
-    await runInPage(tab, { func: () => globalThis.jarvis.filling });
+    const show = runInPage(tab, { func: () => globalThis.nara.play() });
+    await runInPage(tab, { func: () => globalThis.nara.filling });
     await Promise.all([show, runInPage(tab, { files: ["describe.js", "changes.js", "copy.js", "share.js", "bar.js"] })]);
     await runInPage(tab, { files: ["talk.js"] });
     await chrome.action.setBadgeText({ tabId: tab.id, text: "ON" });
@@ -34,9 +34,9 @@ async function pullWebsite(tab) {
     if (!wasOpen) await chrome.tabs.create({ url: tab.url, index: tab.index + 1, active: false });
     return true;
   } catch (error) {
-    console.error("Jarvis couldn't pull this page:", error);
+    console.error("Nara couldn't pull this page:", error);
     chrome.action.setBadgeText({ tabId: tab.id, text: "!" });
-    chrome.action.setTitle({ tabId: tab.id, title: "Jarvis can't pull this page" });
+    chrome.action.setTitle({ tabId: tab.id, title: "Nara can't pull this page" });
     return false;
   } finally {
     busyTabs.delete(tab.id);
@@ -52,12 +52,12 @@ async function runInPage(tab, code) {
 
 // ---------- Coming when you call ----------
 
-// He waits for his name while Chrome is the app you're using. Not in a studio, because there
-// he hears everything already, and the microphone button in the bar has to mean what it says.
+// Nara waits for its name while Chrome is the app you're using. Not in a studio, because there
+// it hears everything already, and the microphone button in the bar has to mean what it says.
 async function standGuard() {
   const isAllowed = await chrome.permissions.contains(EVERY_WEBSITE);
   const tab = isAllowed && (await tabInFront());
-  const isStudio = tab && (await runInPage(tab, { func: () => globalThis.jarvis?.isOpen, injectImmediately: true }).catch(() => false));
+  const isStudio = tab && (await runInPage(tab, { func: () => globalThis.nara?.isOpen, injectImmediately: true }).catch(() => false));
   const isOn = Boolean(tab && !isStudio);
   if (!isOn && !(await chrome.offscreen.hasDocument())) return;
   await openEars(); // if they were just opened, this waits until they're ready
@@ -76,13 +76,13 @@ async function tabInFront() {
   return window?.focused ? window.tabs.find((tab) => tab.active) : undefined;
 }
 
-// The ears heard his name. Show the bar with what you're saying, and open the studio once you've asked for it.
+// The ears heard the name. Show the bar with what you're saying, and open the studio once you've asked for it.
 async function answerCall({ said, wantsStudio = false, time }) {
   const tab = await tabInFront();
   if (!tab) return false;
   try {
     await runInPage(tab, { files: ["bar.js"] });
-    await runInPage(tab, { func: (...call) => globalThis.jarvis.bar?.visit(...call), args: [said, wantsStudio, time] });
+    await runInPage(tab, { func: (...call) => globalThis.nara.bar?.visit(...call), args: [said, wantsStudio, time] });
   } catch {
     // Chrome's own pages don't let us in. If you asked for the studio, the icon will say so.
   }
@@ -114,7 +114,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
 let openingEars; // Chrome allows only one hidden page, so two calls at once have to share it
 async function openEars() {
   if (await chrome.offscreen.hasDocument()) return openingEars;
-  openingEars ??= chrome.offscreen.createDocument({ url: "ears.html", reasons: ["USER_MEDIA"], justification: "Hear what you ask Jarvis to change" })
+  openingEars ??= chrome.offscreen.createDocument({ url: "ears.html", reasons: ["USER_MEDIA"], justification: "Hear what you ask Nara to change" })
     .finally(() => (openingEars = undefined));
   return openingEars;
 }
@@ -157,7 +157,7 @@ async function stepAside(tab, scripts) {
       const scripts = ${JSON.stringify(scripts)};
       const playing = new Set(document.getAnimations());
       for (const { name } of scripts.toReversed()) startOrStop(name, "");
-      document.dispatchEvent(new Event("jarvis-copy"));
+      document.dispatchEvent(new Event("nara-copy"));
       for (const { name, js } of scripts) startOrStop(name, js);
       for (const animation of document.getAnimations()) { // skip the entrances, because you've seen them already
         if (!playing.has(animation) && animation.effect.getComputedTiming().endTime !== Infinity) animation.finish();
@@ -168,9 +168,9 @@ async function stepAside(tab, scripts) {
 
 // This one runs inside the page. Empty code means "only take the old version away".
 function startOrStop(name, code) {
-  const allUndos = (globalThis.jarvisUndos ??= {});
+  const allUndos = (globalThis.naraUndos ??= {});
   for (const undo of (allUndos[name] ?? []).reverse()) {
-    try { undo(); } catch (error) { console.warn("Jarvis couldn't undo part of", name, error); }
+    try { undo(); } catch (error) { console.warn("Nara couldn't undo part of", name, error); }
   }
   const undos = (allUndos[name] = []);
   try {

@@ -2,7 +2,7 @@
 //   the design   a page anyone can open in a browser, with a switch between before and after
 //   the handoff  instructions for a coding agent, to build it into the website's real code
 (() => {
-  const studio = globalThis.jarvis;
+  const studio = globalThis.nara;
   studio.share = { whichKind, design, handoff };
 
   // What to say to share. Add your own. ("Cloud" is how Chrome often hears "Claude".)
@@ -38,7 +38,7 @@
     for (const root of roots) {
       for (const { name, css } of changes) {
         const style = html.ownerDocument.createElement("style");
-        style.setAttribute("data-jarvis-change", name);
+        style.setAttribute("data-nara-change", name);
         style.textContent = css.replace(/<\/style/gi, "<\\/style");
         root.append(style);
       }
@@ -55,11 +55,11 @@
   function showDesign({ site, scripts }) {
     const roots = [document];
     for (const root of roots) for (const { shadowRoot } of root.querySelectorAll("*")) if (shadowRoot) roots.push(shadowRoot);
-    const styles = roots.flatMap((root) => [...root.querySelectorAll("style[data-jarvis-change]")]);
+    const styles = roots.flatMap((root) => [...root.querySelectorAll("style[data-nara-change]")]);
     const undos = [];
 
-    const host = document.createElement("jarvis-layer");
-    host.style.cssText = "all: initial !important; position: fixed !important; left: 50% !important; bottom: 24px !important; translate: -50% 0 !important; z-index: 2147483647 !important; view-transition-name: jarvis !important";
+    const host = document.createElement("nara-layer");
+    host.style.cssText = "all: initial !important; position: fixed !important; left: 50% !important; bottom: 24px !important; translate: -50% 0 !important; z-index: 2147483647 !important; view-transition-name: nara !important";
     const root = host.attachShadow({ mode: "closed" });
     root.innerHTML = `
       <style>
@@ -140,7 +140,7 @@
       ...changes.map((change) => `<change name="${change.name}">\nWhat it points at:\n${change.where}\n\n${codeOf(change)}\n</change>`),
     ].join("\n\n");
     const reply = await askBrain({ handoff: { brief, picture: typeof picture === "string" ? picture : undefined }, isFast }, (text) => {
-      const title = text.match(/.*<task title="([^"]+)"/s)?.[1]; // the task he's writing right now
+      const title = text.match(/.*<task title="([^"]+)"/s)?.[1]; // the task being written right now
       if (title) showProgress(`Writing: ${title}`);
     });
     return save(fileName("handoff.md"), "text/markdown", writeDocument(reply, changes, turns));
@@ -148,7 +148,7 @@
 
   function writeTurn({ words, say, changes, removed }) {
     const did = [changes.length && `wrote ${changes.map(({ name }) => name).join(", ")}`, removed.length && `removed ${removed.join(", ")}`].filter(Boolean).join("; ");
-    return [words && `They said: "${words}"`, `Jarvis: "${say ?? ""}"${did ? ` (${did})` : ""}`].filter(Boolean).join("\n");
+    return [words && `They said: "${words}"`, `Nara: "${say ?? ""}"${did ? ` (${did})` : ""}`].filter(Boolean).join("\n");
   }
 
   function askBrain(question, onText) {
@@ -178,7 +178,7 @@
 
     return `# ${find(reply, "title") ?? `Changes to ${site}`}
 
-> **For Claude Code, or any coding agent working in the code of ${site}.** Someone redesigned [this page](${location.origin}${location.pathname}) by talking to Jarvis, a tool that puts CSS and JavaScript on top of a finished website. Nothing in the repository has changed yet. Your job is to build the same result into the website's own code.
+> **For Claude Code, or any coding agent working in the code of ${site}.** Someone redesigned [this page](${location.origin}${location.pathname}) by talking to Nara, a tool that puts CSS and JavaScript on top of a finished website. Nothing in the repository has changed yet. Your job is to build the same result into the website's own code.
 
 ${find(reply, "summary") ?? ""}
 
@@ -195,7 +195,7 @@ ${tasks.length > 1 ? `   - A subagent sees nothing but its prompt. Give it the w
 ## Rules for every task
 
 - **The prototype shows what to build, not how.** Match its colors, sizes, distances and timings exactly, but write it the way this project does things: its components, its way of styling, its named colors.
-- **\`data-jarvis\` numbers don't exist in the code.** They're labels from the design session. "Where" says which element each one was.
+- **\`data-nara\` numbers don't exist in the code.** They're labels from the design session. "Where" says which element each one was.
 - **Leave the workarounds behind.** \`!important\`, layers placed on top of the page and measured positions were only needed because the prototype couldn't touch the real code. You can.
 - **\`onUndo(...)\` is the prototype's cleanup.** In a component that becomes its normal cleanup, such as what an effect returns.
 - **Keep it usable.** Readable text, visible keyboard focus, and no big movement for people who asked their computer for less (\`prefers-reduced-motion\`).

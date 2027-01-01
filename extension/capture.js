@@ -1,6 +1,6 @@
 // The mapmaker: finds the components on the screen and measures them, so draw.js can turn them into lines.
 (() => {
-  const studio = (globalThis.jarvis ??= { isOpen: false });
+  const studio = (globalThis.nara ??= { isOpen: false });
   studio.findComponents = findComponents;
 
   const MEDIA = "img,picture,svg,video,canvas,iframe,input,select,textarea";

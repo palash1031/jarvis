@@ -1,31 +1,31 @@
 // The ears: a hidden page that listens to the microphone. It has two jobs.
-// In a studio, it sends on every word you say. On guard, it waits for you to say "Jarvis" and
+// In a studio, it sends on every word you say. On guard, it waits for you to say "Nara" and
 // forgets everything else. When nobody needs either, the microphone is off.
 
-// Words he should expect, so "bento grid" doesn't come out as "vento grid". Add your own.
+// Words to expect, so "bento grid" doesn't come out as "vento grid". Add your own.
 const EXPECTED_WORDS = [
-  "Jarvis", "studio", "navbar", "hero section", "footer", "sidebar", "sign in button", "headline", "card", "bento grid", "marquee",
+  "Nara", "studio", "navbar", "hero section", "footer", "sidebar", "sign in button", "headline", "card", "bento grid", "marquee",
   "hover", "hovers", "floaty", "glow", "gradient", "drop shadow", "blur", "liquid glass", "aurora", "parallax", "dark mode", "theme",
   "share this", "handoff", "Claude Code",
 ];
 
-// His name, and the ways Chrome might misspell it.
-const NAME = /\bj[ae]rv[aeiou]s\b/i;
-// What to say next to open the studio. It has to come right after his name, so talking about him
-// ("Jarvis can make sites dark") doesn't set him off.
+// The name, and the ways Chrome might misspell it. In a noisy room the N sounds like an M.
+const NAME = /\b[nm]a[hi]?rr?ah?\b/i;
+// What to say next to open the studio. It has to come right after the name, so talking about Nara
+// ("Nara can make sites dark") doesn't set it off.
 const POLITE = "(?:(?:please|just|go|ahead|and|now|let'?s|okay|u+h+|u+m+|(?:can|could|will|would) you|i want(?: you)? to|i'd like(?: you)? to)\\W+)*";
-// "Pull this", "can you open this page", "put this in my studio".
-const PULL = new RegExp(`^${POLITE}(?:(?:pull|open|bring|load)(?: up| in)? (?:this|it|that|(?:(?:the|my) )?(?:web ?site|site|page|studio))|(?:put|take|get|start) .{0,20}\\bstudio)\\b`, "i");
+// "Pull this", "can you open this page", "put this in my studio". Chrome often hears "pull this" as "pulled this".
+const PULL = new RegExp(`^${POLITE}(?:(?:pull(?:ed)?|open(?:ed)?|bring|load)(?: up| in)? (?:this|it|that|(?:(?:the|my) )?(?:web ?site|site|page|studio))|(?:put|take|get|start|call) .{0,20}\\bstudio)\\b`, "i");
 // How that sentence might go on, before you ask for a change: "...website into my studio, and".
 const REST_OF_PULL = /^(?:(?:\w+\W+){0,4}?studio\b|(?:\W*\b(?:website|web|site|page|up|in)\b)*)\W*(?:(?:please|for me|now|and|then)\b\W*)*/i;
 // Or ask for a change right away: "make this dark", "the buttons, make them red", "this should be bigger". Add your own.
 const CHANGE = new RegExp(`^${POLITE}(?:(?:make|change|turn|add|remove|delete|get rid|hide|give|put|move|swap|replace|set|use|try|animate|style|restyle|redesign|round|center|blur|highlight|color|fix|clean|simplify|increase|decrease|shrink)|(?:the|this|these|those|all|every)\\b.{0,40}\\b(?:make|change|turn|give|should|needs?))\\b`, "i");
 
-const FINISHED = 700; // how long you have to be quiet before he opens a studio (milliseconds)
-const HUMMING = 1500; // how long after your last word a voice without words can still hold him back
-const REMEMBERS = 7000; // how long he remembers what you said on guard, after you go quiet (milliseconds)
+const FINISHED = 700; // how long you have to be quiet before a studio opens (milliseconds)
+const HUMMING = 1500; // how long after your last word a voice without words can still hold it back
+const REMEMBERS = 7000; // how long it remembers what you said on guard, after you go quiet (milliseconds)
 const ASKS_EVERY = 3000; // so the microphone is off this soon after you leave Chrome (milliseconds)
-const MENTION = 8; // this many words after his name and still no request? Then you're talking about him, not to him.
+const MENTION = 8; // this many words after the name and still no request? Then you're talking about Nara, not to Nara.
 
 const studios = new Map(); // the studios on screen, and how many words were said before each one opened
 let isOnGuard = false;
@@ -33,11 +33,11 @@ let earlier = []; // words from before Chrome's last restart
 let current = []; // words since then
 let lastWordAt = 0;
 let lastVoiceAt = 0; // the last time you made any sound
-let answered; // what you'd said after his name, the last time he reacted
+let answered; // what you'd said after the name, the last time it reacted
 let opening; // while a studio is on its way: which word its first request starts at
-let deciding; // the countdown until he opens it
-let forgetting; // the countdown until he forgets
-let asking; // the countdown until he checks again whether he's still on guard
+let deciding; // the countdown until the studio opens
+let forgetting; // the countdown until it forgets
+let asking; // the countdown until it checks again whether it's still on guard
 let session; // the microphone and the speech recognition, while they're on
 
 chrome.runtime.onConnect.addListener((port) => {
@@ -58,7 +58,7 @@ chrome.runtime.onMessage.addListener(({ job, isOn, isAllowed }) => {
   if (job !== "guard") return;
   isOnGuard = isOn;
   update();
-  // Chrome doesn't always say so when you switch to another app, so keep asking whether he should still listen.
+  // Chrome doesn't always say so when you switch to another app, so keep asking whether it should still listen.
   clearTimeout(asking);
   if (isAllowed) asking = setTimeout(() => chrome.runtime.sendMessage({ job: "standGuard" }), ASKS_EVERY);
 });
@@ -66,7 +66,7 @@ chrome.runtime.onMessage.addListener(({ job, isOn, isAllowed }) => {
 // Turn the microphone on or off, depending on whether anyone needs it.
 async function update() {
   const isLocal = (await SpeechRecognition.available({ langs: [navigator.language], processLocally: true }).catch(() => "")) === "available";
-  // On guard he hears everything you say, so he only does that if it stays on this computer.
+  // On guard it hears everything you say, so that's only allowed if your words stay on this computer.
   const isNeeded = studios.size > 0 || opening || (isOnGuard && isLocal);
   if (isNeeded) return void (session ??= startListening(isLocal));
   session?.stop();
@@ -100,7 +100,7 @@ function listenForName(words) {
 
 // Let you finish your sentence first.
 function openWhenQuiet() {
-  const lastSound = Math.min(lastVoiceAt, lastWordAt + HUMMING); // so music can't hold him back forever
+  const lastSound = Math.min(lastVoiceAt, lastWordAt + HUMMING); // so music can't hold it back forever
   const quietFor = performance.now() - Math.max(lastWordAt, lastSound);
   if (quietFor >= FINISHED) return openStudio();
   deciding = setTimeout(openWhenQuiet, FINISHED - quietFor);
@@ -149,7 +149,7 @@ function simplify(text) {
 function reportProblem(problem) {
   for (const port of studios.keys()) port.postMessage({ problem });
   if (studios.size) return;
-  isOnGuard = false; // he tries again the next time you switch tabs
+  isOnGuard = false; // it tries again the next time you switch tabs
   forget();
 }
 
@@ -166,7 +166,8 @@ function startListening(isLocal) {
   // and private. Until then the sound goes to Google's servers.
   if (isLocal) {
     recognition.processLocally = true;
-    recognition.phrases = EXPECTED_WORDS.map((words) => new SpeechRecognitionPhrase(words, 2)); // 2 = a gentle nudge
+    // 2 is a gentle nudge. The name is short and soft, so it gets a stronger one. With too much, Chrome hears it everywhere.
+    recognition.phrases = EXPECTED_WORDS.map((words) => new SpeechRecognitionPhrase(words, words === "Nara" ? 4 : 2));
   }
   recognition.onresult = ({ results }) => {
     const words = toWords(Array.from(results, ([best]) => best.transcript).join(" "));
@@ -223,7 +224,7 @@ function startListening(isLocal) {
         clearInterval(timer);
         return audio.close();
       }
-      if (!studios.size && answered === undefined) return; // on guard only his name matters
+      if (!studios.size && answered === undefined) return; // on guard only the name matters
       meter.getFloatTimeDomainData(wave);
       const loudness = Math.hypot(...wave) / Math.sqrt(wave.length);
       const sound = { loudness: Math.min(1, loudness * 8), isVoice: loudness > 0.01 && isVoice(wave, audio.sampleRate) };

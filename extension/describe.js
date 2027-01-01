@@ -1,13 +1,13 @@
 // The describer: writes a short text outline of the live page for the AI to read.
 // Elements that look alike share one line and one number, so "the buttons" is easy to point at.
 (() => {
-  const studio = globalThis.jarvis;
+  const studio = globalThis.nara;
   studio.describe = describe;
   studio.shadowRoots ??= new Set(); // private areas inside some components, which need our styles too
   studio.lastNumber ??= 0;
   studio.findAll = findAll;
 
-  const SKIP = "script,style,noscript,template,link,meta,br,option,jarvis-layer";
+  const SKIP = "script,style,noscript,template,link,meta,br,option,nara-layer";
   const ALWAYS_LIST = "header,nav,main,section,article,aside,footer,form,dialog,button,input,select,textarea,img,svg,video,canvas,iframe";
   const NO_INSIDES = "svg,video,canvas,iframe,select,textarea,input,img";
   const MAX_LINES = 220;
@@ -20,7 +20,7 @@
     const lines = [];
     colorsInUse.clear();
     const usedNumbers = new Set();
-    const holders = Map.groupBy(findAll("[data-jarvis]").flatMap(numbersOn), (number) => number); // who has which number already
+    const holders = Map.groupBy(findAll("[data-nara]").flatMap(numbersOn), (number) => number); // who has which number already
     const bodyStyle = getComputedStyle(document.body);
     visit([document.body], 0, { color: bodyStyle.color, font: bodyStyle.fontFamily });
     return [
@@ -68,14 +68,14 @@
       usedNumbers.add(number);
       for (const element of elements) {
         const numbers = numbersOn(element);
-        if (!numbers.includes(number)) element.setAttribute("data-jarvis", [...numbers, number].join(" "));
+        if (!numbers.includes(number)) element.setAttribute("data-nara", [...numbers, number].join(" "));
       }
       return number;
     }
   }
 
   function numbersOn(element) {
-    return element.getAttribute("data-jarvis")?.split(" ") ?? [];
+    return element.getAttribute("data-nara")?.split(" ") ?? [];
   }
 
   // Like document.querySelectorAll, but it also looks inside the private areas.
@@ -157,7 +157,7 @@
   function namedColors() {
     return [...document.documentElement.computedStyleMap()]
       .map(([name, [value]]) => [name, String(value).trim()])
-      .filter(([name, value]) => name.startsWith("--") && !/^--(tw|jarvis)-/.test(name) && value.length < 40 && CSS.supports("color", value) && colorsInUse.has(spellColor(value)))
+      .filter(([name, value]) => name.startsWith("--") && !/^--(tw|nara)-/.test(name) && value.length < 40 && CSS.supports("color", value) && colorsInUse.has(spellColor(value)))
       .sort(([a], [b]) => a.length - b.length) // short names like --text matter more than --card-header-text-hover
       .slice(0, 40)
       .map(([name, value]) => `${name}:${value.replaceAll(", ", ",")}`)

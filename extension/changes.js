@@ -1,7 +1,7 @@
 // The changes: puts what the AI designed onto the live page, and can take it back.
 // Every change has a name, so "make it slower" replaces the old version instead of piling up.
 (() => {
-  const studio = globalThis.jarvis;
+  const studio = globalThis.nara;
   if (studio.changes) return; // already set up on this page
 
   const live = new Map(); // name -> { css, js }

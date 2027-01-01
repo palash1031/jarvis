@@ -1,7 +1,7 @@
-// The bar: the dark pill at the bottom. It shows what Jarvis hears and says, lets you type
+// The bar: the dark pill at the bottom. It shows what Nara hears and says, lets you type
 // instead of talk, and draws the boxes around whatever is about to change.
 (() => {
-  const studio = (globalThis.jarvis ??= { isOpen: false });
+  const studio = (globalThis.nara ??= { isOpen: false });
   if (studio.bar) return; // already set up on this page
 
   const STYLES = `
@@ -35,7 +35,7 @@
       background-clip: text; animation: shimmer 1.3s linear infinite; }
     @keyframes shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
 
-    /* Three dots that breathe while you go "uhhh", so you can tell he's still with you. */
+    /* Three dots that breathe while you go "uhhh", so you can tell Nara is still with you. */
     .dots { display: flex; gap: 4px; width: 0; margin-left: -12px; opacity: 0; transition: width 300ms var(--spring), margin 300ms var(--spring), opacity 200ms; }
     .dots i { flex: none; width: 5px; height: 5px; border-radius: 50%; background: currentColor; animation: breathe 1.1s ease-in-out infinite; }
     .dots i:nth-child(2) { animation-delay: 0.16s; }
@@ -82,7 +82,7 @@
   const SHARE = '<path d="M12 15V3.5M7.5 8L12 3.5 16.5 8M5 12.5V19a1.5 1.5 0 0 0 1.5 1.5h11A1.5 1.5 0 0 0 19 19v-6.5"/>';
   const BOLT = '<path fill="black" d="M13 3L5 14h6l-1 7 8-11h-6z"/>';
 
-  const host = document.createElement("jarvis-layer");
+  const host = document.createElement("nara-layer");
   host.style.cssText = ["all: initial", "position: fixed", "inset: 0", "pointer-events: none", "overflow: clip", "z-index: 2147483647"]
     .map((rule) => `${rule} !important`).join(";");
   const root = host.attachShadow({ mode: "closed" });
@@ -91,7 +91,7 @@
   root.adoptedStyleSheets = [sheet];
 
   const locks = make("div", root);
-  const bar = make("div", root, { className: `bar idle${studio.isOpen ? "" : " visiting"}`, role: "region", ariaLabel: "Jarvis" });
+  const bar = make("div", root, { className: `bar idle${studio.isOpen ? "" : " visiting"}`, role: "region", ariaLabel: "Nara" });
   const orb = make("div", bar, { className: "orb" });
   const words = make("div", bar, { className: "words", ariaLive: "polite" });
   const text = make("p", words);
@@ -138,7 +138,7 @@
   bar.classList.remove("deaf"); // the orb arrives in color. talk.js turns it gray if the microphone is off.
   studio.bar.isFast = false;
 
-  // `newMood`: "idle" is a dim hint, "hearing" is your words, "thinking" shimmers, "answer" is Jarvis.
+  // `newMood`: "idle" is a dim hint, "hearing" is your words, "thinking" shimmers, "answer" is Nara.
   function say(message, newMood, onClick) {
     if (newMood === "thinking") closeMenu();
     const isSwitching = newMood !== mood && !(mood === "hearing" && newMood === "thinking");
@@ -152,7 +152,7 @@
     words.style.height = `${Math.min(66, text.offsetHeight)}px`; // three lines at most, newest at the bottom
   }
 
-  // ---------- When you call him on a page that isn't a studio yet ----------
+  // ---------- When you call Nara on a page that isn't a studio yet ----------
 
   let visiting; // the next thing to do during a visit
   function visit(said, wantsStudio, time) {
@@ -162,13 +162,13 @@
     if (wantsStudio) return say("Pulling it in", "thinking");
     say(said || hint, said ? "hearing" : "idle");
     visiting = setTimeout(() => {
-      if (!studio.isOpen) say(hint, "idle"); // he heard you, but it wasn't something he can do
+      if (!studio.isOpen) say(hint, "idle"); // Nara heard you, but can't do that
       visiting = setTimeout(leave, time - 2000);
     }, 2000);
   }
 
   async function leave() {
-    if (studio.isOpen) return; // it became a studio, so he stays
+    if (studio.isOpen) return; // it became a studio, so the bar stays
     studio.bar = undefined;
     await bar.animate({ opacity: 0, translate: "-50% 40px", scale: 0.9 }, { duration: 280, easing: "ease-in", fill: "forwards" }).finished;
     host.remove();

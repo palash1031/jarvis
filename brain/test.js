@@ -10,14 +10,14 @@ import { DatabaseSync } from "node:sqlite";
 import { text } from "node:stream/consumers";
 import { setTimeout as wait } from "node:timers/promises";
 
-const folder = mkdtempSync(`${tmpdir()}/jarvis-test-`);
+const folder = mkdtempSync(`${tmpdir()}/nara-test-`);
 Object.assign(process.env, { ACCOUNTS_FILE: `${folder}/accounts.db`, PROMO_CODE: "For-Friends" });
 const accounts = await import("./accounts.js");
 const { DOLLAR, costOf, startBill } = await import("./prices.js");
 
-// ---------- A pretend Claude, and the real brain talking to him ----------
+// ---------- A pretend Claude, and the real brain talking to it ----------
 
-// He reads 10,000 tokens (4 cents) and writes 1,000 (2 cents), unless the words you say are in here.
+// It reads 10,000 tokens (4 cents) and writes 1,000 (2 cents), unless the words you say are in here.
 const TRICKS = {
   refuse: { stop_reason: "refusal", writes: 20_000 },
   write: { writes: 60_000 },
@@ -145,7 +145,7 @@ test("fast costs double, and if fast is full or too expensive you get the normal
   assert.equal(questions.at(-1).speed, undefined);
 });
 
-test("an answer you hang up on costs what he read and thought until then", async () => {
+test("an answer you hang up on costs what Claude read and thought until then", async () => {
   const dan = newPerson();
   dan.credit();
   await assert.rejects(ask(dan, "think", { signal: AbortSignal.timeout(400) }));
@@ -153,7 +153,7 @@ test("an answer you hang up on costs what he read and thought until then", async
   assert.ok(dan.credit() < 0.404 && dan.credit() > 0.4, `${dan.credit()} left`); // reading was 9.6 cents
 });
 
-test("he can think in silence, and that costs the same as writing", () => {
+test("Claude can think in silence, and that costs the same as writing", () => {
   let now = 1000;
   const clock = mock.method(performance, "now", () => now);
   const stream = new EventEmitter();
@@ -164,11 +164,11 @@ test("he can think in silence, and that costs the same as writing", () => {
   assert.equal(bill.soFar(), 0.03 * DOLLAR); // 10 seconds, 150 tokens in each
   stream.emit("text", "x".repeat(2000));
   now += 60_000;
-  assert.equal(bill.soFar(), 0.05 * DOLLAR); // and now only what he writes, however slow he is
+  assert.equal(bill.soFar(), 0.05 * DOLLAR); // and now only what it writes, however slow it is
   clock.mock.restore();
 });
 
-test("if you hang up before he starts, a page only counts as read before if it's exactly the same", async () => {
+test("if you hang up before Claude starts, a page only counts as read before if it's exactly the same", async () => {
   const jo = newPerson();
   jo.credit();
   const page = (letter) => letter.repeat(60_000); // about 15 cents to read
@@ -211,7 +211,7 @@ test("declined answers cost what Claude charges for them", () => {
   assert.equal(nobody("reasoning_extraction"), 0.08);
 });
 
-test("if Claude is busy he tries again, and you can give up for free", async () => {
+test("if Claude is busy the brain tries again, and you can give up for free", async () => {
   const lou = newPerson();
   lou.credit();
   assert.match(await ask(lou, "busy once"), /Done/);
@@ -226,7 +226,7 @@ test("you can't spend more than you have", async () => {
   fay.credit();
   assert.match(await ask(fay, "write a book"), /<error>You ran out of credit halfway/);
   const { max_tokens } = questions.at(-1);
-  assert.ok(max_tokens > 20_000 && max_tokens < 25_000, `${max_tokens} tokens`); // 50 cents, minus what he has to read first
+  assert.ok(max_tokens > 20_000 && max_tokens < 25_000, `${max_tokens} tokens`); // 50 cents, minus what it has to read first
   assert.ok(fay.credit() < 0.05);
   const asked = questions.length;
   await ask(fay, "one more"); // the last cents might pay for this one

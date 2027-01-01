@@ -1,25 +1,25 @@
 // The conversation: decides when you've finished talking, asks the brain, and shows the answer.
 (() => {
-  const studio = globalThis.jarvis;
+  const studio = globalThis.nara;
   if (studio.isTalking) return; // already set up on this page
   studio.isTalking = true;
   const { bar, changes } = studio;
 
-  // Play with these to change how patient Jarvis is (milliseconds). "Quiet" means no words and no "uhhh".
+  // Play with these to change how patient Nara is (milliseconds). "Quiet" means no words and no "uhhh".
   const PATIENCE = {
-    thinkAfter: 450, // quiet time before he starts thinking. If you go on, he forgets it and starts over.
+    thinkAfter: 450, // quiet time before Nara starts thinking. If you go on, that's forgotten and it starts over.
     oneWord: 1000, // the same, when you've only said one word, because there's usually more coming
-    showAfter: 1000, // quiet time before he may change anything you can see
+    showAfter: 1000, // quiet time before anything you can see may change
     aim: 350, // how long the boxes show before the change lands
-    unfinished: 3000, // quiet time in the middle of a sentence before he helps you finish it
-    hesitating: 4000, // how long after your last word an "uhhh" can still hold him back
+    unfinished: 3000, // quiet time in the middle of a sentence before Nara helps you finish it
+    hesitating: 4000, // how long after your last word an "uhhh" can still hold it back
   };
-  // After each change Jarvis looks at the result and fixes it if it came out wrong.
+  // After each change Nara looks at the result and fixes it if it came out wrong.
   // It costs one more request each time, so set this to false to save money.
   const LOOKS_TWICE = true;
 
   const HINT = "Tell me what to change";
-  // Notes Jarvis gets from us instead of from you.
+  // Notes Nara gets from us instead of from you.
   const FIX = "That didn't work.";
   const LOOK = "This is how it came out. Check your work.";
   const STUCK = "They've trailed off, so this is all you'll get for now. If it's clear what they want, do it. If not, offer two specific ways to finish their sentence that would suit this page, in one short question.";
@@ -27,12 +27,12 @@
 
   const turns = []; // the conversation so far, so "make it slower" makes sense
   let heardCount = 0; // how many words the microphone has heard in total
-  let answeredCount = 0; // how many of those Jarvis has already dealt with
+  let answeredCount = 0; // how many of those Nara has already dealt with
   let words = ""; // what you've said since then
   let lastWordAt = 0;
   let lastVoiceAt = 0; // the last time you made any sound, "uhhh" included
   let picture; // what the screen looked like when you started talking
-  let thought; // the answer Jarvis is working on right now
+  let thought; // the answer Nara is working on right now
   let timer; // the next thing to do once it's been quiet long enough
 
   // ---------- 1. Hearing ----------
@@ -47,7 +47,7 @@
     words = fresh;
 
     lastWordAt = performance.now() - ago;
-    if (thought && !thought.isShowing) thought.cancel(); // you weren't done, so he forgets that answer
+    if (thought && !thought.isShowing) thought.cancel(); // you weren't done, so forget that answer
     bar.say(words, "hearing");
     if (!picture || performance.now() - picture.takenAt > 4000) takePicture();
     whenQuiet(answer, words.includes(" ") ? PATIENCE.thinkAfter : PATIENCE.oneWord);
@@ -66,7 +66,7 @@
   }
 
   function quietFor() {
-    const lastUhhh = Math.min(lastVoiceAt, lastWordAt + PATIENCE.hesitating); // so background noise can't hold him forever
+    const lastUhhh = Math.min(lastVoiceAt, lastWordAt + PATIENCE.hesitating); // so background noise can't hold it forever
     return performance.now() - Math.max(lastWordAt, lastUhhh);
   }
 
@@ -169,7 +169,7 @@
     forget(mine);
     if (results.some((result) => result?.needsSetup)) return sayProblem("I need one more permission for that. Click here.");
 
-    // If something didn't work, let him fix it himself, but only once.
+    // If something didn't work, let Nara fix it, but only once.
     const problems = results.map((result) => result?.problem).filter(Boolean).join(" ");
     if (problems && !isRetry) return answer(`${FIX} ${problems} Send the corrected change under the same name.`);
     if (problems) return bar.say("I couldn't get that one to work. Try saying it another way?", "answer");
@@ -225,7 +225,7 @@
       bar.say(message, "answer", () => chrome.runtime.sendMessage({ job: "showFile", id: file }));
       setTimeout(() => bar.fade(HINT, message), 10000);
     } catch (error) {
-      console.warn("Jarvis couldn't share this:", error);
+      console.warn("Nara couldn't share this:", error);
       sayProblem(kind === "design" ? "I couldn't pack this page up" : error.message);
     } finally {
       isSharing = false;
@@ -239,7 +239,7 @@
     picture = undefined;
   }
 
-  // Pick the pieces out of Jarvis's reply. It may still be half written.
+  // Pick the pieces out of Nara's reply. It may still be half written.
   function readReply(text = "") {
     const find = (tag, from = text) => from.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`))?.[1].trim();
     const changes = [...text.matchAll(/<change name="([^"]+)">([\s\S]*?)(?:<\/change>|$)/g)].map(([, name, inside]) => ({
@@ -305,7 +305,7 @@
 
   bar.onMicrophone = () => {
     wantsMicrophone = !ears;
-    if (needsPermission) openSetup(); // he starts listening when you come back to this tab
+    if (needsPermission) openSetup(); // Nara starts listening when you come back to this tab
     else if (wantsMicrophone) openEars();
     else closeEars();
   };

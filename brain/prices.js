@@ -20,7 +20,7 @@ export function tokensFor(money, { model, speed }) {
 
 // ---------- The real cost, from Claude's own count ----------
 
-// If Claude declines before he has written anything, that's free, unless it was about one of these.
+// If Claude declines before it has written anything, that's free, unless it was about one of these.
 const CHARGED_ANYWAY = ["bio", "frontier_llm", "reasoning_extraction"];
 
 // Usually there's one attempt. If Claude declines and a second model steps in, each of them has its own line in `iterations`.
@@ -42,10 +42,10 @@ export function costOf({ model, usage, content, stop_reason, stop_details }) {
 
 // ---------- What an answer has cost so far ----------
 
-// Claude says how much he read when he starts, and how much he wrote when he's done. Until then, this guesses.
+// Claude says how much it read when it starts, and how much it wrote when it's done. Until then, this guesses.
 const BYTES_PER_TOKEN = 2; // in page outlines and answers. Real ones came to between 1.9 and 2.4
 const TOKENS_PER_PICTURE = 1500;
-const TOKENS_PER_SECOND = 150; // he can also think in silence, and that costs the same as writing
+const TOKENS_PER_SECOND = 150; // it can also think in silence, and that costs the same as writing
 const FAST_IS_FASTER = 2.5;
 
 export function startBill(question) {
@@ -83,12 +83,12 @@ export function startBill(question) {
   };
 }
 
-// What Claude read in the last 5 minutes is over 20 times cheaper to read again. He only recognizes it if a question
+// What Claude read in the last 5 minutes is over 20 times cheaper to read again. It only recognizes it if a question
 // starts with exactly the same, up to one of our "cache_control" marks. So this has to be just as strict, or people
 // could ask about many different pages for the price of one. https://platform.claude.com/docs/en/build-with-claude/prompt-caching
 const REMEMBERS_FOR = 5 * 60 * 1000; // milliseconds
 const LOOKS_BACK = 20; // blocks, counted from the last mark
-const readAt = new Map(); // fingerprint of everything up to a mark → when he last read that
+const readAt = new Map(); // fingerprint of everything up to a mark → when Claude last read that
 const remembers = (fingerprint) => performance.now() - readAt.get(fingerprint) < REMEMBERS_FOR;
 setInterval(() => { for (const mark of readAt.keys()) if (!remembers(mark)) readAt.delete(mark); }, 60_000).unref();
 
@@ -102,7 +102,7 @@ function guessReading({ model, speed, system, messages }) {
   let cacheRead = 0;
   blocks.forEach((block, index) => {
     tokens += block.type === "image" ? TOKENS_PER_PICTURE : Buffer.byteLength(block.text ?? block) / BYTES_PER_TOKEN;
-    if (index > lastMark) return; // he won't remember the rest
+    if (index > lastMark) return; // it won't remember the rest
     untilMark = tokens;
     everything.update(JSON.stringify([block.type, block.text ?? block]));
     if (!block.cache_control && index <= lastMark - LOOKS_BACK) return;

@@ -16,7 +16,7 @@ const EFFORT = "low"; // how long Claude thinks first: low, medium, high (low is
 // Goes after what you said. Without it, big requests start with up to 10 seconds of silent thinking.
 // Set it to "" to feel the difference.
 const HURRY = "Answer directly without deliberating.";
-const HANDOFF_EFFORT = "medium"; // for writing a handoff. Nobody is watching the page change, so he can think a bit longer.
+const HANDOFF_EFFORT = "medium"; // for writing a handoff. Nobody is watching the page change, so it can think a bit longer.
 const LONGEST_ANSWER = 64000; // tokens
 const SHORTEST_ANSWER = 1500; // if your credit can't pay for this many tokens, it has run out
 
@@ -126,7 +126,7 @@ async function answer(conversation, call, mode = conversation.isFast ? FAST : NO
   let ranOut;
   let meter;
   if (accounts) {
-    // He may write as much as your credit can pay for. If other answers use it up in the meantime, the meter stops him.
+    // Claude may write as much as your credit can pay for. If other answers use it up in the meantime, the meter stops this one.
     question.max_tokens = Math.min(LONGEST_ANSWER, tokensFor(accounts.creditLeft(person) - bill.soFar(), question));
     if (question.max_tokens < SHORTEST_ANSWER) {
       if (mode === FAST) return answer(conversation, call, NORMAL); // that costs half
@@ -165,7 +165,7 @@ async function answer(conversation, call, mode = conversation.isFast ? FAST : NO
       console.log(`Fast mode didn't work, so I'm using normal speed. ${error.message}`);
       return answer(conversation, call, NORMAL);
     }
-    // Claude may just be busy. Then it's worth trying again, unless he says it'll take long.
+    // Claude may just be busy. Then it's worth trying again, unless it says it'll take long.
     const isBusy = error instanceof Anthropic.APIConnectionError || error.status === 429 || error.status >= 500;
     const pause = Number(error.headers?.get("retry-after") ?? 1); // seconds
     if (!isBusy || !triesLeft || pause > 10) throw error;
@@ -174,7 +174,7 @@ async function answer(conversation, call, mode = conversation.isFast ? FAST : NO
   }
 }
 
-// Shape the conversation the way Claude expects it: you, Jarvis, you, Jarvis, you.
+// Shape the conversation the way Claude expects it: you, Nara, you, Nara, you.
 function toMessages({ turns, picture }) {
   return turns.flatMap(({ page, live, words, note, reply }, index) => {
     const isLatest = index === turns.length - 1;
@@ -226,4 +226,4 @@ async function readJson(request, mostBytes) {
 }
 
 // "127.0.0.1" means only this computer can connect.
-server.listen(PORT, "127.0.0.1", () => console.log(`Jarvis's brain is running on port ${PORT}${accounts ? ", and people have to sign in" : ""}. Press Ctrl+C to stop it.`));
+server.listen(PORT, "127.0.0.1", () => console.log(`Nara's brain is running on port ${PORT}${accounts ? ", and people have to sign in" : ""}. Press Ctrl+C to stop it.`));
