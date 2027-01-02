@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Nara",
-  "version": "0.8.0",
+  "version": "0.8.1",
   "description": "Pull any website into the studio, then change it by talking.",
   "minimum_chrome_version": "142",
   "permissions": ["activeTab", "scripting", "offscreen", "userScripts", "downloads", "storage", "identity"],
   "optional_host_permissions": ["<all_urls>"],
   "action": { "default_title": "Pull this website" },
   "options_page": "setup.html",
-  "background": { "service_worker": "background.js" }
+  "background": { "service_worker": "background.js" },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzjon7JV+B8KNJVZhzXLzTC+wh95zAnknScH17TyV1g0jFfai51JuDRzIbo+P+FBKdIGGfERwubqBvxNJCru6WIkPQejmkC8d5kdpJY/CP6ef66AvOFu74eFWDNDFvN9adWr/29xxwxT8Zra9mB89G6DQsBH1TjObtAJIMztoyX4yivo9ypE/kPJVnPWW/CZjAoKjG55ustj0joO3IXnXzqo7THI6T2ZXrUR2tLnIk0uQf/b9QzScPwjr4hHleXOdQ4DLTMyD4fTjKdZNPlZU2WKPs9+F2jmYkoBp/Em0kbcL0mLuLSwj2liWvFtGLdT+/DdiQf9AEoPNyZKptMlNBQIDAQAB"
 }
