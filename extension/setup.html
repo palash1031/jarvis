@@ -14,11 +14,11 @@
   li.done:not(#name, #account) button { visibility: hidden; }
   strong { display: block; font-weight: 600; }
   span { color: #a1a1a8; font-size: 14px; }
-  code { color: #d6e6ff; font: 13px ui-monospace, monospace; }
   button { padding: 8px 16px; border: 0; border-radius: 999px; background: #4aa3ff; color: #04111f; font: 600 14px system-ui; cursor: pointer; }
   button:disabled { opacity: 0.35; cursor: default; }
   li.done button { background: #2b2d34; color: inherit; }
   [hidden], #account:not(.in) :is(form, .out), #account.in .google { display: none !important; }
+  #account:not(.known) { visibility: hidden; }
   #account .google { padding: 0; background: none; line-height: 0; }
   #account .out { background: #2b2d34; color: inherit; }
   form { display: flex; gap: 8px; margin-top: 10px; }
@@ -32,9 +32,9 @@
     <li id="hearing"><div><strong>Fast hearing</strong><span>Turns your voice into words on this computer. Quicker, and private. Without it, Google does it.</span></div><button>Download</button></li>
     <li id="name"><div><strong>Answer to “Nara”</strong><span>Say “Nara, pull this into my studio” or “Nara, make this dark” on any website. The microphone stays on while you're using Chrome, but until a studio is open, nothing it hears leaves this computer. Chrome will ask for access to all websites. Needs the two above.</span></div><button>Turn on</button></li>
     <li id="scripts"><div><strong>Allow user scripts</strong><span>Lets Nara build things that move and react. Switch it on in the page that opens.</span></div><button>Open</button></li>
-    <li id="brain"><div><strong>The brain</strong><span>In the brain folder, run <code>npm start</code></span></div></li>
-    <li id="account" hidden>
-      <div><strong>Your account</strong><span></span><form><input aria-label="Code" placeholder="Got a code?"><button>Use it</button></form></div>
+    <li id="brain" hidden><div><strong>Nara's brain</strong><span></span></div></li>
+    <li id="account">
+      <div><strong>Your account</strong><span>Nara needs to know whose credit to use. If you're new, you get some for free.</span><form><input aria-label="Code" placeholder="Got a code?"><button>Use it</button></form></div>
       <button class="google"><img src="google.svg" alt="Sign in with Google" width="180" height="40"></button>
       <button class="out">Sign out</button>
     </li>

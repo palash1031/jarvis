@@ -37,15 +37,17 @@ async function check() {
   button.textContent = answersToName ? "Turn off" : "Turn on";
   button.disabled = !answersToName && !canHearName;
 
-  if (steps.brain.classList.contains("done") || steps.brain.hidden) return;
+  // Only one of the last two steps shows up. Your own brain doesn't need to know who you are.
+  if (steps.brain.classList.contains("done") || steps.account.classList.contains("known")) return;
   const answer = await fetch(BRAIN).then((response) => response.text(), () => "");
-  steps.brain.classList.toggle("done", answer === "ready");
-  if (answer.startsWith("<error>")) steps.brain.querySelector("span").textContent = answer.replace(/<\/?error>/g, "");
-  if (answer === "sign in") { // it isn't your own brain, so it has to know who you are
-    steps.brain.hidden = true;
-    steps.account.hidden = false;
-    show(ask("/account"));
-  }
+  const needsAccount = answer === "sign in";
+  steps.account.hidden = !needsAccount;
+  steps.brain.hidden = needsAccount;
+  if (needsAccount) return show(ask("/account"));
+  const isYours = answer === "ready";
+  steps.brain.classList.toggle("done", isYours);
+  const problem = answer.match(/<error>(.+)<\/error>/)?.[1] ?? "I can't reach it right now. This page keeps trying.";
+  steps.brain.querySelector("span").textContent = isYours ? "Your own one is running." : problem;
 }
 
 // ---------- Your account ----------
@@ -53,6 +55,7 @@ async function check() {
 const [googleButton, signOutButton] = [".google", ".out"].map((name) => steps.account.querySelector(name));
 const codeForm = steps.account.querySelector("form");
 const accountNote = steps.account.querySelector("span");
+const invitation = accountNote.textContent;
 
 googleButton.onclick = () => show(signIn());
 signOutButton.onclick = () => show(signOut());
@@ -92,12 +95,13 @@ async function show(account) {
     steps.account.classList.toggle("in", Boolean(email));
     steps.account.classList.toggle("done", credit > 0);
     steps.account.querySelector("strong").textContent = email ?? "Your account";
-    accountNote.textContent = !email ? "Nara needs to know whose credit to use. If you're new, you get some for free."
+    accountNote.textContent = !email ? invitation
       : credit > 0 || hadFreeCredit ? `$${credit.toFixed(2)} of credit left. A change costs about 12 cents.`
       : "This month's free credit has all been given away. Come back next month, or use a code.";
   } catch (error) {
     accountNote.textContent = error.message;
   } finally {
+    steps.account.classList.add("known");
     googleButton.disabled = false;
   }
 }

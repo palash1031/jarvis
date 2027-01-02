@@ -1,5 +1,10 @@
 # Caddy is the front door: it speaks HTTPS, gets the certificate for that by itself, and passes questions on to the brain.
 # server.sh fills in the address, and the place where the newest version runs.
+{
+	servers {
+		protocols h1 h2 # without h3, because over that one Chrome waits forever if the brain says no before it has read the whole question
+	}
+}
 ADDRESS {
 	reverse_proxy 127.0.0.1:PLACE {
 		lb_try_duration 10s # if the brain is just starting again, keep knocking

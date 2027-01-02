@@ -1,6 +1,6 @@
 // The brain: a small server. It passes what you said to Claude and streams the answer back,
 // so the API key never has to live inside the browser.
-//   npm start          just for you, on your own API key
+//   npm start          just for you, on your own API key. Then change BRAIN in ../extension/brain.js too
 //   npm run accounts   for everyone: people sign in with Google and use up their credit
 //   npm run deploy     the same, but on your server on the internet (see ../deploy/deploy.js)
 import { createServer } from "node:http";

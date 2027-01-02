@@ -211,7 +211,7 @@ chrome.runtime.onConnect.addListener((port) => {
       port.postMessage({ text, isDone: true });
     } catch (error) {
       if (phone.signal.aborted) return;
-      const problem = response ? "The connection dropped. Try again." : "My brain isn't running. In the brain folder, run: npm start";
+      const problem = response ? "The connection dropped. Try again." : "I can't reach my brain. Try again in a minute.";
       port.postMessage({ text: `<error>${problem}</error>`, isDone: true });
     }
   });
