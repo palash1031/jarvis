@@ -23,6 +23,7 @@ const TRICKS = {
   write: { writes: 60_000 },
   think: { reads: 24_000, thinks: 30_000 }, // milliseconds
   hesitate: { startsAfter: 30_000 },
+  "take a second": { thinks: 1000 },
   "busy once": { turnsAway: 1 },
   "busy all day": { turnsAway: 100 },
 };
@@ -62,7 +63,7 @@ for (const output of [brain.stdout, brain.stderr]) output.on("data", (piece) => 
 await once(brain.stdout, "data");
 
 after(() => {
-  brain.kill();
+  brain.kill("SIGKILL");
   claude.close();
   claude.closeAllConnections();
   rmSync(folder, { recursive: true });
@@ -268,4 +269,30 @@ test("asking too fast gets you a pause", async () => {
 test("what people say never shows up in the terminal", () => {
   assert.match(terminal, /Person \d+ {2}first word/);
   assert.doesNotMatch(terminal, /blue|book|think|hesitate|busy|refuse|A page|example\.com/);
+});
+
+// ---------- On the internet ----------
+
+test("Chrome lets an extension in, and no website", async () => {
+  const knock = (origin) => fetch(`http://127.0.0.1:${PORT}/account`, { method: "OPTIONS", headers: { origin } });
+  const { headers } = await knock("chrome-extension://test");
+  assert.equal(headers.get("access-control-allow-origin"), "chrome-extension://test");
+  assert.equal(headers.get("access-control-allow-headers"), "authorization");
+  const website = await knock("https://example.com");
+  assert.equal(website.status, 403);
+  assert.equal(website.headers.get("access-control-allow-origin"), null);
+});
+
+// This one has to come last, because it stops the brain.
+test("when a new version takes over, the old one finishes its answers", async () => {
+  const zoe = newPerson();
+  zoe.credit();
+  const answer = ask(zoe, "take a second");
+  await wait(300);
+  brain.kill();
+  await wait(100);
+  await assert.rejects(ask(zoe, "make it blue")); // the new version gets this one
+  assert.match(await answer, /Done/);
+  assert.deepEqual(await once(brain, "exit"), [0, null]);
+  assert.equal(zoe.credit(), 0.44);
 });

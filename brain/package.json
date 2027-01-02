@@ -5,6 +5,7 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env server.js --just-me",
     "accounts": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server.js",
+    "deploy": "node ../deploy/deploy.js",
     "test": "node --disable-warning=ExperimentalWarning --test test.js"
   },
   "dependencies": {

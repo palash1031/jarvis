@@ -1,0 +1,10 @@
+# Copies the accounts. There's one copy for each day of the month, so you can go back up to a month.
+[Unit]
+Description=Back up Nara's accounts
+
+[Service]
+Type=oneshot
+User=nara
+StateDirectory=nara nara/backups
+StateDirectoryMode=0700
+ExecStart=/bin/sh -c 'sqlite3 /var/lib/nara/accounts.db ".backup /var/lib/nara/backups/$(date +%%d).db"'

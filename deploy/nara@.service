@@ -1,0 +1,27 @@
+# How the server runs a brain. The part after the @ is its place: nara@4141 or nara@4142.
+[Unit]
+Description=Nara's brain in place %i
+After=network.target
+StartLimitIntervalSec=0
+
+[Service]
+User=nara
+WorkingDirectory=/srv/nara/%i/brain
+Environment=PORT=%i ACCOUNTS_FILE=/var/lib/nara/accounts.db
+ExecStart=/usr/bin/node --env-file=../deploy/.env --disable-warning=ExperimentalWarning server.js
+# If it crashes, start it again.
+Restart=always
+RestartSec=1
+# How long it gets to finish its answers when a new version takes over.
+TimeoutStopSec=3min
+# The only thing on this server it can change is the folder with the accounts, /var/lib/nara.
+StateDirectory=nara
+StateDirectoryMode=0700
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

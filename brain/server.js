@@ -2,6 +2,7 @@
 // so the API key never has to live inside the browser.
 //   npm start          just for you, on your own API key
 //   npm run accounts   for everyone: people sign in with Google and use up their credit
+//   npm run deploy     the same, but on your server on the internet (see ../deploy/deploy.js)
 import { createServer } from "node:http";
 import { readFileSync } from "node:fs";
 import { setTimeout as wait } from "node:timers/promises";
@@ -27,10 +28,15 @@ const isForYou = (error) => accounts && error instanceof accounts.Problem; // th
 const claude = new Anthropic();
 
 const server = createServer(async (request, response) => {
+  response.setHeader("connection", "close"); // a line that's kept open sometimes closes just when the next question comes in
   // Only a browser extension may ask questions, so websites can't spend your credits.
   // (GET is the setup page's free "are you ready?" check.)
-  const isExtension = request.headers.origin?.startsWith("chrome-extension://");
+  const { origin } = request.headers;
+  const isExtension = origin?.startsWith("chrome-extension://");
   if (request.method !== "GET" && !isExtension) return response.writeHead(403).end();
+  // On the internet, Chrome first asks whether an extension may come in and bring its key. It remembers the answer for 2 hours.
+  if (isExtension) response.setHeader("access-control-allow-origin", origin);
+  if (request.method === "OPTIONS") return response.writeHead(204, { "access-control-allow-headers": "authorization", "access-control-max-age": 7200 }).end();
   const isDesk = accounts && request.method === "POST" && request.url !== "/";
   response.writeHead(200, { "content-type": isDesk ? "application/json" : "text/plain; charset=utf-8" });
   response.flushHeaders(); // pick up right away, because Chrome hangs up if it hears nothing for too long
@@ -227,3 +233,5 @@ async function readJson(request, mostBytes) {
 
 // "127.0.0.1" means only this computer can connect.
 server.listen(PORT, "127.0.0.1", () => console.log(`Nara's brain is running on port ${PORT}${accounts ? ", and people have to sign in" : ""}. Press Ctrl+C to stop it.`));
+// This is how the server says that a new version has taken over. No new questions then, but finish the answers that are being written.
+process.on("SIGTERM", () => server.close(() => process.exit()));
